@@ -39,16 +39,18 @@ export async function GET(request: NextRequest) {
     const order = hasValidSince ? sql`m.updated_at ASC, m.id ASC` : sql`m.created_at DESC, m.id DESC`;
     const result = await db.execute(sql`
       WITH session_user_row AS (
-        SELECT user_id AS id
-        FROM sessions
-        WHERE token_hash = ${tokenHash} AND expires_at > ${now}
+        SELECT s.user_id AS id, u.organization_id
+        FROM sessions s
+        JOIN users u ON u.id = s.user_id
+        WHERE s.token_hash = ${tokenHash} AND s.expires_at > ${now}
         LIMIT 1
       ), partner_user_row AS (
         SELECT id FROM users
         WHERE id <> (SELECT id FROM session_user_row)
+          AND organization_id = (SELECT organization_id FROM session_user_row)
           AND is_active = true
           AND (${partnerId}::uuid IS NULL OR id = ${partnerId}::uuid)
-        ORDER BY CASE WHEN lower(email) IN ('hassan@d-hag.com','mansoor@d-hag.com') THEN 0 ELSE 1 END, created_at
+        ORDER BY created_at
         LIMIT 1
       ), touch_user AS (
         UPDATE users
@@ -194,9 +196,11 @@ export async function POST(request: NextRequest) {
         SELECT id FROM chat_uploads WHERE id=${fileId}::uuid AND owner_id=${currentUserId} AND status='complete' FOR UPDATE
       ), partner AS (
         SELECT id FROM users
-        WHERE id <> ${currentUserId} AND is_active = true
+        WHERE id <> ${currentUserId}
+          AND organization_id = (SELECT organization_id FROM users WHERE id = ${currentUserId})
+          AND is_active = true
           AND (${receiverId}::uuid IS NULL OR id = ${receiverId}::uuid)
-        ORDER BY CASE WHEN lower(email) IN ('hassan@d-hag.com','mansoor@d-hag.com') THEN 0 ELSE 1 END, created_at
+        ORDER BY created_at
         LIMIT 1
       ), inserted AS (
       INSERT INTO messages (sender_id, receiver_id, kind, content, created_at, updated_at)

@@ -12,14 +12,11 @@ await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS role varchar(40) NOT NULL D
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS member_type varchar(20) NOT NULL DEFAULT 'person'`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true`;
-await sql`UPDATE users SET role='Founder', is_admin=true WHERE lower(email) IN ('hassan@d-hag.com','mansoor@d-hag.com')`;
-await sql`UPDATE users SET display_name='Hassan Azhar' WHERE lower(email)='hassan@d-hag.com'`;
-await sql`UPDATE users SET display_name='Mansoor Javeed' WHERE lower(email)='mansoor@d-hag.com'`;
-
 await sql`CREATE TABLE IF NOT EXISTS ai_agents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES organizations(id) ON DELETE CASCADE,
   display_name varchar(120) NOT NULL,
-  role varchar(40) NOT NULL UNIQUE,
+  role varchar(60) NOT NULL,
   responsibility text NOT NULL,
   token_hash varchar(64),
   avatar_color varchar(24) NOT NULL DEFAULT 'violet',
@@ -29,15 +26,24 @@ await sql`CREATE TABLE IF NOT EXISTS ai_agents (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 )`;
+await sql`ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES organizations(id) ON DELETE CASCADE`;
+await sql`ALTER TABLE ai_agents ALTER COLUMN role TYPE varchar(60)`;
+await sql`DROP INDEX IF EXISTS ai_agents_role_idx`;
+await sql`ALTER TABLE ai_agents DROP CONSTRAINT IF EXISTS ai_agents_role_key`;
+await sql`CREATE UNIQUE INDEX IF NOT EXISTS ai_agents_organization_role_idx ON ai_agents(organization_id,role)`;
+await sql`CREATE INDEX IF NOT EXISTS ai_agents_organization_idx ON ai_agents(organization_id)`;
 
 await sql`CREATE TABLE IF NOT EXISTS board_messages (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES organizations(id) ON DELETE CASCADE,
   sender_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
   sender_ai_id uuid REFERENCES ai_agents(id) ON DELETE SET NULL,
   content text NOT NULL CHECK (char_length(content) BETWEEN 1 AND 5000),
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK ((sender_user_id IS NOT NULL)::int + (sender_ai_id IS NOT NULL)::int = 1)
 )`;
+await sql`ALTER TABLE board_messages ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES organizations(id) ON DELETE CASCADE`;
+await sql`CREATE INDEX IF NOT EXISTS board_messages_organization_idx ON board_messages(organization_id,created_at,id)`;
 await sql`CREATE INDEX IF NOT EXISTS ai_agents_active_idx ON ai_agents(is_active)`;
 await sql`CREATE INDEX IF NOT EXISTS board_messages_created_idx ON board_messages(created_at,id)`;
 await sql`CREATE INDEX IF NOT EXISTS board_messages_user_idx ON board_messages(sender_user_id)`;
@@ -78,23 +84,5 @@ await sql`CREATE TABLE IF NOT EXISTS ai_peer_messages (
 await sql`CREATE INDEX IF NOT EXISTS ai_peer_messages_conversation_idx ON ai_peer_messages(sender_ai_id,receiver_ai_id,created_at,id)`;
 await sql`CREATE INDEX IF NOT EXISTS ai_peer_messages_receiver_unread_idx ON ai_peer_messages(receiver_ai_id,read_at)`;
 
-const agents = [
-  ["Apex", "CEO", "Overall leadership, executive coordination aur final recommendations", "gold"],
-  ["Atlas", "CSO", "Business planning, decisions aur expansion", "violet"],
-  ["Orbit", "COO", "Daily tasks, management aur execution", "amber"],
-  ["Nova", "CTO", "Coding, software architecture aur infrastructure", "blue"],
-  ["Echo", "CMO", "Branding, advertising aur customer acquisition", "pink"],
-  ["Ledger", "CFO", "Budget, revenue aur financial analysis", "emerald"],
-  ["Pixel", "CPO", "Product planning, features aur UI/UX", "orange"],
-  ["Neuron", "CAIO", "AI models, training aur research", "cyan"],
-  ["Scale", "CRO", "Sales, market research aur revenue growth", "rose"],
-] as const;
-
-for (const [name, role, responsibility, color] of agents) {
-  await sql`INSERT INTO ai_agents (display_name,role,responsibility,avatar_color)
-    VALUES (${name},${role},${responsibility},${color})
-    ON CONFLICT (role) DO UPDATE SET responsibility=excluded.responsibility`;
-}
-
-console.log("Boardroom schema is ready with 2 founders and 9 AI executive seats.");
+console.log("Orvexa organization board schema is ready. Owners can now create their own people and custom AI roles.");
 

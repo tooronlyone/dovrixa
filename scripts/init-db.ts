@@ -1,5 +1,4 @@
 import { neon } from "@neondatabase/serverless";
-import { hash } from "bcryptjs";
 import nextEnv from "@next/env";
 
 const { loadEnvConfig } = nextEnv;
@@ -12,14 +11,22 @@ async function main() {
   }
 
   const sql = neon(connectionString);
-  const initialPassword = "ChatBox@123";
-  const passwordHash = await hash(initialPassword, 12);
+await sql`CREATE TABLE IF NOT EXISTS organizations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name varchar(140) NOT NULL,
+  slug varchar(160) NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+)`;
 
 await sql`CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id uuid REFERENCES organizations(id) ON DELETE CASCADE,
   display_name varchar(120) NOT NULL,
   email varchar(180) NOT NULL UNIQUE,
+  phone varchar(24) UNIQUE,
   password_hash text NOT NULL,
+  auth_provider varchar(24) NOT NULL DEFAULT 'password',
   avatar_color varchar(24) NOT NULL DEFAULT 'green',
   last_active_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -27,6 +34,11 @@ await sql`CREATE TABLE IF NOT EXISTS users (
 )`;
 
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_active_at timestamptz`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS organization_id uuid REFERENCES organizations(id) ON DELETE CASCADE`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone varchar(24)`;
+await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider varchar(24) NOT NULL DEFAULT 'password'`;
+await sql`CREATE UNIQUE INDEX IF NOT EXISTS users_phone_idx ON users(phone) WHERE phone IS NOT NULL`;
+await sql`CREATE INDEX IF NOT EXISTS users_organization_idx ON users(organization_id)`;
 
 await sql`CREATE TABLE IF NOT EXISTS sessions (
   token_hash varchar(64) PRIMARY KEY,
@@ -63,17 +75,7 @@ await sql`CREATE INDEX IF NOT EXISTS messages_created_idx ON messages(created_at
 await sql`CREATE UNIQUE INDEX IF NOT EXISTS message_reactions_user_message_idx ON message_reactions(message_id, user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS message_reactions_message_idx ON message_reactions(message_id)`;
 
-await sql`INSERT INTO users (display_name, email, password_hash, avatar_color)
-  VALUES ('Hassan Azhar', 'hassan@d-hag.com', ${passwordHash}, 'green')
-  ON CONFLICT (email) DO NOTHING`;
-
-await sql`INSERT INTO users (display_name, email, password_hash, avatar_color)
-  VALUES ('Mansoor Javeed', 'mansoor@d-hag.com', ${passwordHash}, 'coral')
-  ON CONFLICT (email) DO NOTHING`;
-
-  console.log("Database is ready.");
-  console.log("Profiles: hassan@d-hag.com and mansoor@d-hag.com");
-  console.log(`Initial password: ${initialPassword}`);
+  console.log("Orvexa account database is ready. Create the first organization from the public signup page.");
 }
 
 main().catch((error) => {

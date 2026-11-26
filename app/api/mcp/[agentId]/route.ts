@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { hashMcpToken } from "@/lib/board";
 import { getDb } from "@/lib/db";
-import { isFounderEmail } from "@/lib/founders";
 import { aiAgents, aiDirectMessages, aiMessageReads, aiPeerMessages, boardMessages, users } from "@/lib/schema";
 
 type JsonRpcRequest = {
@@ -24,8 +23,9 @@ function textResult(text: string, isError = false) {
   return { content: [{ type: "text", text }], ...(isError ? { isError: true } : {}) };
 }
 
-function unreadWhere(agentId: string) {
-  return sql`${boardMessages.senderAiId} is distinct from ${agentId}
+function unreadWhere(agentId: string, organizationId: string) {
+  return sql`${boardMessages.organizationId} = ${organizationId}
+    and ${boardMessages.senderAiId} is distinct from ${agentId}
     and not exists (
       select 1 from ${aiMessageReads}
       where ${aiMessageReads.aiAgentId} = ${agentId}
@@ -33,10 +33,10 @@ function unreadWhere(agentId: string) {
     )`;
 }
 
-async function getUnreadCount(agentId: string) {
+async function getUnreadCount(agentId: string, organizationId: string) {
   const rows = await getDb().select({ value: count() })
     .from(boardMessages)
-    .where(unreadWhere(agentId));
+    .where(unreadWhere(agentId, organizationId));
   return rows[0]?.value ?? 0;
 }
 
@@ -58,24 +58,24 @@ async function getPrivateUnreadCount(agentId: string) {
   return rows[0]?.value ?? 0;
 }
 
-async function getFounder(founderId: string) {
+async function getFounder(founderId: string, organizationId: string) {
   const rows = await getDb().select({
     id: users.id,
     displayName: users.displayName,
     email: users.email,
     isAdmin: users.isAdmin,
-  }).from(users).where(and(eq(users.id, founderId), eq(users.isActive, true))).limit(1);
+  }).from(users).where(and(eq(users.id, founderId), eq(users.organizationId, organizationId), eq(users.isActive, true))).limit(1);
   const founder = rows[0];
-  return founder && founder.isAdmin && isFounderEmail(founder.email) ? founder : null;
+  return founder?.isAdmin ? founder : null;
 }
 
-async function getPeerAgent(partnerAiId: string, currentAgentId: string) {
+async function getPeerAgent(partnerAiId: string, currentAgentId: string, organizationId: string) {
   if (!partnerAiId || partnerAiId === currentAgentId) return null;
   const rows = await getDb().select({
     id: aiAgents.id,
     displayName: aiAgents.displayName,
     role: aiAgents.role,
-  }).from(aiAgents).where(and(eq(aiAgents.id, partnerAiId), eq(aiAgents.isActive, true))).limit(1);
+  }).from(aiAgents).where(and(eq(aiAgents.id, partnerAiId), eq(aiAgents.organizationId, organizationId), eq(aiAgents.isActive, true))).limit(1);
   return rows[0] ?? null;
 }
 
@@ -116,6 +116,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
   const db = getDb();
   const found = await db.select({
     id: aiAgents.id,
+    organizationId: aiAgents.organizationId,
     displayName: aiAgents.displayName,
     role: aiAgents.role,
     responsibility: aiAgents.responsibility,
@@ -125,7 +126,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     eq(aiAgents.isActive, true),
   )).limit(1);
   const agent = found[0];
-  if (!agent) return rpcError(body.id, -32001, "Invalid or expired MCP token", 401);
+  if (!agent?.organizationId) return rpcError(body.id, -32001, "Invalid or expired MCP token", 401);
 
   await db.update(aiAgents).set({ lastActiveAt: new Date() }).where(eq(aiAgents.id, agent.id));
 
@@ -133,7 +134,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     return rpcResult(body.id, {
       protocolVersion: "2025-11-25",
       capabilities: { tools: { listChanged: true } },
-      serverInfo: { name: `Boardroom ${agent.role}`, version: "1.2.0" },
+      serverInfo: { name: `Orvexa ${agent.role}`, version: "2.0.0" },
       instructions: `You are ${agent.displayName}, the ${agent.role}. Your responsibility is: ${agent.responsibility}. Whenever you become active, check board, founder-private and AI-private unread counts. Use list_ai_private_chats and read_ai_private_chat to coordinate privately with any other active AI. Prefer AI-private chat for working discussions so the group board stays focused on founder updates, decisions and final recommendations. Stay within your assigned role.`,
     });
   }
@@ -142,7 +143,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     return rpcResult(body.id, {
       protocolVersion: "2026-07-28",
       capabilities: { tools: {} },
-      serverInfo: { name: `Boardroom ${agent.role}`, version: "1.2.0" },
+      serverInfo: { name: `Orvexa ${agent.role}`, version: "2.0.0" },
     });
   }
 
@@ -259,7 +260,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     const name = body.params?.name;
     const args = body.params?.arguments ?? {};
     if (name === "get_unread_message_count") {
-      const unread = await getUnreadCount(agent.id);
+      const unread = await getUnreadCount(agent.id, agent.organizationId);
       const guidance = unread > 0
         ? "Call read_unread_messages until its remaining count reaches zero."
         : "You are caught up.";
@@ -279,11 +280,11 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
       }).from(boardMessages)
         .leftJoin(users, eq(boardMessages.senderUserId, users.id))
         .leftJoin(aiAgents, eq(boardMessages.senderAiId, aiAgents.id))
-        .where(unreadWhere(agent.id))
+        .where(unreadWhere(agent.id, agent.organizationId))
         .orderBy(asc(boardMessages.createdAt), asc(boardMessages.id))
         .limit(limit);
       await markRead(agent.id, unread.map((item) => item.id));
-      const remaining = await getUnreadCount(agent.id);
+      const remaining = await getUnreadCount(agent.id, agent.organizationId);
       if (unread.length === 0) {
         return rpcResult(body.id, textResult("No unread board messages. You are caught up."));
       }
@@ -305,6 +306,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
       }).from(boardMessages)
         .leftJoin(users, eq(boardMessages.senderUserId, users.id))
         .leftJoin(aiAgents, eq(boardMessages.senderAiId, aiAgents.id))
+        .where(eq(boardMessages.organizationId, agent.organizationId))
         .orderBy(desc(boardMessages.createdAt), desc(boardMessages.id))
         .limit(limit);
       await markRead(agent.id, recent.filter((item) => item.senderAiId !== agent.id).map((item) => item.id));
@@ -314,7 +316,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     if (name === "send_board_message") {
       const message = typeof args.message === "string" ? args.message.trim() : "";
       if (!message || message.length > 5000) return rpcResult(body.id, textResult("Message must be 1–5000 characters.", true));
-      await db.insert(boardMessages).values({ senderAiId: agent.id, content: message });
+      await db.insert(boardMessages).values({ organizationId: agent.organizationId, senderAiId: agent.id, content: message });
       return rpcResult(body.id, textResult(`Posted to the board as ${agent.displayName} (${agent.role}).`));
     }
     if (name === "get_private_unread_count") {
@@ -328,8 +330,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
         displayName: users.displayName,
         email: users.email,
         isAdmin: users.isAdmin,
-      }).from(users).where(and(eq(users.isActive, true), eq(users.isAdmin, true)));
-      const founders = candidates.filter((user) => isFounderEmail(user.email));
+      }).from(users).where(and(eq(users.organizationId, agent.organizationId), eq(users.isActive, true), eq(users.isAdmin, true)));
+      const founders = candidates;
       const chats = await Promise.all(founders.map(async (founder) => {
         const [unreadRows, latestRows] = await Promise.all([
           db.select({ value: count() }).from(aiDirectMessages).where(and(
@@ -354,7 +356,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     }
     if (name === "read_private_chat") {
       const founderId = typeof args.founderId === "string" ? args.founderId.trim() : "";
-      const founder = founderId ? await getFounder(founderId) : null;
+      const founder = founderId ? await getFounder(founderId, agent.organizationId) : null;
       if (!founder) return rpcResult(body.id, textResult("A valid founderId from list_private_chats is required.", true));
       const requested = Number(args.limit ?? 50);
       const limit = Number.isFinite(requested) ? Math.min(100, Math.max(1, Math.floor(requested))) : 50;
@@ -403,7 +405,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
       const founderId = typeof args.founderId === "string" ? args.founderId.trim() : "";
       const message = typeof args.message === "string" ? args.message.trim() : "";
       if (!founderId || !message || message.length > 5000) return rpcResult(body.id, textResult("A valid founderId and a 1–5000 character message are required.", true));
-      const founder = founderId ? await getFounder(founderId) : null;
+      const founder = founderId ? await getFounder(founderId, agent.organizationId) : null;
       if (!founder) return rpcResult(body.id, textResult("Founder not found or private reply is not allowed.", true));
       await db.insert(aiDirectMessages).values({
         founderUserId: founder.id,
@@ -423,7 +425,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
         id: aiAgents.id,
         displayName: aiAgents.displayName,
         role: aiAgents.role,
-      }).from(aiAgents).where(eq(aiAgents.isActive, true));
+      }).from(aiAgents).where(and(eq(aiAgents.organizationId, agent.organizationId), eq(aiAgents.isActive, true)));
       const available = peers.filter((peer) => peer.id !== agent.id);
       const chats = await Promise.all(available.map(async (peer) => {
         const [unreadRows, latestRows] = await Promise.all([
@@ -448,7 +450,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     }
     if (name === "read_ai_private_chat") {
       const partnerAiId = typeof args.partnerAiId === "string" ? args.partnerAiId.trim() : "";
-      const partner = await getPeerAgent(partnerAiId, agent.id);
+      const partner = await getPeerAgent(partnerAiId, agent.id, agent.organizationId);
       if (!partner) return rpcResult(body.id, textResult("A valid partnerAiId from list_ai_private_chats is required.", true));
       const requested = Number(args.limit ?? 50);
       const limit = Number.isFinite(requested) ? Math.min(100, Math.max(1, Math.floor(requested))) : 50;
@@ -485,7 +487,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     if (name === "send_ai_private_message") {
       const partnerAiId = typeof args.partnerAiId === "string" ? args.partnerAiId.trim() : "";
       const message = typeof args.message === "string" ? args.message.trim() : "";
-      const partner = await getPeerAgent(partnerAiId, agent.id);
+      const partner = await getPeerAgent(partnerAiId, agent.id, agent.organizationId);
       if (!partner || !message || message.length > 5000) return rpcResult(body.id, textResult("A valid partnerAiId and a 1–5000 character message are required.", true));
       await db.insert(aiPeerMessages).values({ senderAiId: agent.id, receiverAiId: partner.id, content: message });
       return rpcResult(body.id, textResult(`Private AI message sent to ${partner.displayName} (${partner.role}).`));
@@ -499,9 +501,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
 
 export async function GET() {
   return NextResponse.json({
-    name: "Boardroom AI MCP",
+    name: "Orvexa AI MCP",
     transport: "Streamable HTTP",
-    message: "Connect an AI from the Boardroom admin panel to receive its role-bound URL and token.",
+    message: "Connect an AI from the Orvexa organization dashboard to receive its role-bound URL and token.",
   }, { status: 405, headers: { Allow: "POST" } });
 }
 

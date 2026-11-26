@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { aiAgents, boardMessages, users } from "@/lib/schema";
@@ -21,7 +21,7 @@ export async function GET() {
         avatarColor: users.avatarColor,
         avatarUrl: users.avatarUrl,
         lastActiveAt: users.lastActiveAt,
-      }).from(users).where(eq(users.isActive, true)),
+      }).from(users).where(and(eq(users.organizationId, currentUser.organizationId), eq(users.isActive, true))),
       db.select({
         id: aiAgents.id,
         displayName: aiAgents.displayName,
@@ -30,8 +30,8 @@ export async function GET() {
         avatarColor: aiAgents.avatarColor,
         lastActiveAt: aiAgents.lastActiveAt,
         hasMcp: sql<boolean>`${aiAgents.tokenHash} is not null`,
-      }).from(aiAgents).where(eq(aiAgents.isActive, true)),
-      db.select().from(boardMessages).orderBy(desc(boardMessages.createdAt), desc(boardMessages.id)).limit(120),
+      }).from(aiAgents).where(and(eq(aiAgents.organizationId, currentUser.organizationId), eq(aiAgents.isActive, true))),
+      db.select().from(boardMessages).where(eq(boardMessages.organizationId, currentUser.organizationId)).orderBy(desc(boardMessages.createdAt), desc(boardMessages.id)).limit(120),
     ]);
     return NextResponse.json({
       currentUser,
@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
     if (!content) return errorResponse("Message cannot be empty.");
     if (content.length > 5000) return errorResponse("Message is too long.");
     const rows = await getDb().insert(boardMessages).values({
+      organizationId: currentUser.organizationId,
       senderUserId: currentUser.id,
       content,
     }).returning();

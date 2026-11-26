@@ -3,11 +3,10 @@ import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { errorResponse, serverError } from "@/lib/api";
 import { getDb } from "@/lib/db";
-import { isFounderUser } from "@/lib/founders";
 import { readJson, sameOrigin } from "@/lib/request";
 import { aiAgents, aiDirectMessages, users } from "@/lib/schema";
 
-async function activeAgent(agentId: string) {
+async function activeAgent(agentId: string, organizationId: string) {
   const rows = await getDb().select({
     id: aiAgents.id,
     displayName: aiAgents.displayName,
@@ -15,7 +14,7 @@ async function activeAgent(agentId: string) {
     responsibility: aiAgents.responsibility,
     avatarColor: aiAgents.avatarColor,
     lastActiveAt: aiAgents.lastActiveAt,
-  }).from(aiAgents).where(and(eq(aiAgents.id, agentId), eq(aiAgents.isActive, true))).limit(1);
+  }).from(aiAgents).where(and(eq(aiAgents.id, agentId), eq(aiAgents.organizationId, organizationId), eq(aiAgents.isActive, true))).limit(1);
   return rows[0] ?? null;
 }
 
@@ -23,9 +22,9 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ ag
   try {
     const currentUser = await getCurrentUser();
     if (!currentUser) return errorResponse("Unauthorized", 401);
-    if (!isFounderUser(currentUser)) return errorResponse("Founder access only", 403);
+    if (!currentUser.isAdmin) return errorResponse("Workspace owner access only", 403);
     const { agentId } = await context.params;
-    const agent = await activeAgent(agentId);
+    const agent = await activeAgent(agentId, currentUser.organizationId);
     if (!agent) return errorResponse("AI executive not found", 404);
 
     const db = getDb();
@@ -69,9 +68,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ ag
     if (!sameOrigin(request)) return errorResponse("Invalid origin", 403);
     const currentUser = await getCurrentUser();
     if (!currentUser) return errorResponse("Unauthorized", 401);
-    if (!isFounderUser(currentUser)) return errorResponse("Founder access only", 403);
+    if (!currentUser.isAdmin) return errorResponse("Workspace owner access only", 403);
     const { agentId } = await context.params;
-    const agent = await activeAgent(agentId);
+    const agent = await activeAgent(agentId, currentUser.organizationId);
     if (!agent) return errorResponse("AI executive not found", 404);
     const body = await readJson(request, 12_000);
     const content = typeof body.content === "string" ? body.content.trim() : "";

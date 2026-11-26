@@ -22,13 +22,13 @@ export function createMcpToken() {
 
 export function hashMcpToken(token: string) {
   return createHash("sha256")
-    .update(`${token}.${process.env.SESSION_SECRET ?? "boardroom-local-mcp"}`)
+    .update(`${token}.${process.env.SESSION_SECRET ?? "orvexa-local-mcp"}`)
     .digest("hex");
 }
 
 export function mcpServerName(role: string, name: string) {
   const value = `${role}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  return value || "boardroom-ai";
+  return value || "orvexa-ai";
 }
 
 export function createMcpConfig(origin: string, agent: { id: string; role: string; displayName: string }, token: string) {

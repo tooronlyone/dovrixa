@@ -2,16 +2,16 @@ import { createHash, randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { and, eq, gt } from "drizzle-orm";
 import { getDb } from "./db";
-import { sessions, users } from "./schema";
+import { organizations, sessions, users } from "./schema";
 
-const COOKIE_NAME = "dhag_session";
+const COOKIE_NAME = "orvexa_session";
 const SESSION_DAYS = 14;
 const AUTH_CACHE_MS = 30_000;
 const authIdCache = new Map<string, { userId: string; validUntil: number }>();
 
 function hashToken(token: string) {
   return createHash("sha256")
-    .update(`${token}.${process.env.SESSION_SECRET ?? "dhag-local-session"}`)
+    .update(`${token}.${process.env.SESSION_SECRET ?? "orvexa-local-session"}`)
     .digest("hex");
 }
 
@@ -79,8 +79,11 @@ export async function getCurrentUser() {
   const rows = await db
     .select({
       id: users.id,
+      organizationId: users.organizationId,
+      organizationName: organizations.name,
       displayName: users.displayName,
       email: users.email,
+      phone: users.phone,
       avatarColor: users.avatarColor,
       avatarUrl: users.avatarUrl,
       role: users.role,
@@ -90,9 +93,12 @@ export async function getCurrentUser() {
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
+    .leftJoin(organizations, eq(organizations.id, users.organizationId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())))
     .limit(1);
-  return rows[0]?.isActive ? rows[0] : null;
+  const user = rows[0];
+  if (!user?.isActive || !user.organizationId) return null;
+  return { ...user, organizationId: user.organizationId };
 }
 
 export type SafeUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;

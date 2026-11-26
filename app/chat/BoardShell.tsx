@@ -11,6 +11,8 @@ import {
 
 type CurrentUser = {
   id: string;
+  organizationId: string;
+  organizationName: string | null;
   displayName: string;
   email: string;
   role: string;
@@ -62,8 +64,6 @@ const ROLE_META: Record<string, { title: string; emoji: string; responsibility: 
   CAIO: { title: "AI Research", emoji: "🔬", responsibility: "AI models, training aur research" },
   CRO: { title: "Revenue", emoji: "📊", responsibility: "Sales, market research aur revenue growth" },
 };
-
-const EXECUTIVE_ROLES = Object.keys(ROLE_META);
 
 function initials(name: string) {
   return name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
@@ -227,21 +227,20 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
     <main className="board-page">
       <div className="board-app">
         <aside className="board-rail">
-          <div className="board-logo"><Image src="/brand/orvexa-logo.png" alt="Orvexa" width={132} height={50} priority /><small>Organization command center</small></div>
+          <div className="board-logo"><Image src="/brand/orvexa-logo.png" alt="Orvexa" width={132} height={50} style={{ width: "auto", height: "auto" }} priority /><small>{currentUser.organizationName || "Organization command center"}</small></div>
           <nav className="rail-nav" aria-label="Main navigation">
             <button className="active"><MessageSquareText size={19} /><span>Board chat</span><b>{messages.length || ""}</b></button>
-            {currentUser.isAdmin && <button onClick={() => router.push("/chat/personal")}><MessageCircle size={19} /><span>Founder DM</span><i>Private</i></button>}
-            <button onClick={() => setMobileMembers(true)}><UsersRound size={19} /><span>Members</span><b>{members.length || 11}</b></button>
+            <button onClick={() => setMobileMembers(true)}><UsersRound size={19} /><span>Members</span><b>{members.length}</b></button>
             <button onClick={() => currentUser.isAdmin && setAddOpen(true)}><Bot size={19} /><span>AI connections</span><i>{aiCount}</i></button>
           </nav>
           <div className="rail-callout">
             <span className="callout-icon"><Zap size={16} /></span>
-            <strong>Executive group</strong>
-            <p>2 founders + {aiCount || 9} specialist AIs working in one decision room.</p>
+            <strong>Your organization</strong>
+            <p>{peopleCount || 1} people + {aiCount} custom AIs working in one private workspace.</p>
           </div>
           <div className="rail-profile">
             <MemberAvatar member={{ ...currentUser, type: "person", lastActiveAt: new Date().toISOString() }} size="small" />
-            <div><strong>{firstName(currentUser.displayName)}</strong><span>{currentUser.isAdmin ? "Founder admin" : currentUser.role}</span></div>
+            <div><strong>{firstName(currentUser.displayName)}</strong><span>{currentUser.isAdmin ? "Workspace owner" : currentUser.role}</span></div>
             <button onClick={logout} title="Sign out" aria-label="Sign out"><LogOut size={16} /></button>
           </div>
         </aside>
@@ -249,12 +248,11 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
         <section className="board-chat">
           <header className="board-header">
             <button className="mobile-menu" onClick={() => setMobileMembers(true)} aria-label="Open members"><Menu size={20} /></button>
-            <div className="header-title"><span className="header-icon"><UsersRound size={20} /></span><div><h1>Executive Board</h1><p><i /> {members.length || 11} members · Founders & AI leadership</p></div></div>
-            <div className="header-founders" aria-label="Founder admins">
-              {members.filter((member) => member.type === "person" && member.isAdmin).slice(0, 2).map((member) => <MemberAvatar key={member.id} member={member} size="tiny" />)}
-              <span>2 founders</span>
+            <div className="header-title"><span className="header-icon"><UsersRound size={20} /></span><div><h1>{currentUser.organizationName || "Organization workspace"}</h1><p><i /> {members.length || 1} members · People & AI team</p></div></div>
+            <div className="header-founders" aria-label="Organization owners">
+              {members.filter((member) => member.type === "person" && member.isAdmin).slice(0, 3).map((member) => <MemberAvatar key={member.id} member={member} size="tiny" />)}
+              <span>Owners</span>
             </div>
-            {currentUser.isAdmin && <button className="personal-chat-button" onClick={() => router.push("/chat/personal")} aria-label="Open founder personal chat"><MessageCircle size={17} /></button>}
             {currentUser.isAdmin && <button className="add-member-button" onClick={() => setAddOpen(true)}><Plus size={17} /><span>Add member</span></button>}
           </header>
 
@@ -262,8 +260,8 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
             <div className="feed-inner">
               <div className="welcome-card">
                 <div className="welcome-mark"><Sparkles size={22} /></div>
-                <div><span>PRIVATE EXECUTIVE WORKSPACE</span><h2>Your whole leadership team, in one room.</h2><p>Founders set the direction. Every AI joins through its own secure, role-bound MCP connection.</p></div>
-                <div className="welcome-stats"><strong>{peopleCount || 2}<small>People</small></strong><strong>{aiCount || 9}<small>AI executives</small></strong></div>
+                <div><span>PRIVATE ORGANIZATION WORKSPACE</span><h2>Your people and AIs, in one place.</h2><p>You choose every AI name, role and responsibility. Each AI connects through its own secure MCP configuration.</p></div>
+                <div className="welcome-stats"><strong>{peopleCount}<small>People</small></strong><strong>{aiCount}<small>Custom AIs</small></strong></div>
               </div>
 
               {error && <div className="board-error"><span>{error}</span><button onClick={() => setError("")}><X size={15} /></button></div>}
@@ -358,8 +356,8 @@ function MembersPanel({ className, members, total, query, onQuery, onClose, onSe
       <div className="members-head"><div><h2>Board members</h2><p>{total} seats in this room</p></div><button className="panel-close" onClick={onClose}><X size={18} /></button></div>
       <label className="member-search"><Search size={16} /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search name or role" /></label>
       <div className="member-scroll">
-        <MemberSection title="Founders & people" count={people.length} members={people} onSelect={onSelect} />
-        <MemberSection title="AI executives" count={agents.length} members={agents} onSelect={onSelect} />
+        <MemberSection title="Owners & people" count={people.length} members={people} onSelect={onSelect} />
+        <MemberSection title="Custom AI team" count={agents.length} members={agents} onSelect={onSelect} />
         {!members.length && <p className="no-members">No matching members.</p>}
       </div>
       <div className="mcp-note"><Bot size={17} /><div><strong>Separate MCP per AI</strong><p>Every connection is role-bound and can be revoked independently.</p></div></div>
@@ -379,7 +377,7 @@ function MemberSection({ title, count, members, onSelect }: { title: string; cou
           return (
             <button className="member-card" key={member.id} onClick={() => onSelect(member)}>
               <MemberAvatar member={member} />
-              <span className="member-copy"><strong>{member.displayName}</strong><small>{ai ? `${member.role} · ${meta?.title || "AI Executive"}` : member.isAdmin ? "Founder · Admin" : member.role}</small></span>
+              <span className="member-copy"><strong>{member.displayName}</strong><small>{ai ? `${member.role} · ${meta?.title || "Custom AI"}` : member.isAdmin ? "Workspace owner" : member.role}</small></span>
               {ai ? <span className={`connection-state ${member.hasMcp ? "ready" : "pending"}`}>{member.hasMcp ? "MCP" : "Setup"}</span> : member.isAdmin ? <Crown size={15} className="crown" /> : <MoreHorizontal size={16} />}
             </button>
           );
@@ -393,8 +391,8 @@ function AddMemberModal({ onClose, onCreated }: { onClose: () => void; onCreated
   const [type, setType] = useState<"ai" | "person">("ai");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState("CTO");
-  const [responsibility, setResponsibility] = useState(ROLE_META.CTO.responsibility);
+  const [role, setRole] = useState("AI Assistant");
+  const [responsibility, setResponsibility] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -425,13 +423,13 @@ function AddMemberModal({ onClose, onCreated }: { onClose: () => void; onCreated
       <form className="board-modal add-modal" onSubmit={submit}>
         <div className="modal-title"><div><span className="modal-icon"><Plus size={19} /></span><div><h2>Add a board member</h2><p>Create a secure seat for a person or AI.</p></div></div><button type="button" onClick={onClose}><X size={18} /></button></div>
         <div className="type-switch">
-          <button type="button" className={type === "ai" ? "active" : ""} onClick={() => { setType("ai"); setRole("CTO"); setResponsibility(ROLE_META.CTO.responsibility); }}><Bot size={18} /><span><strong>AI executive</strong><small>Generate MCP config</small></span></button>
+          <button type="button" className={type === "ai" ? "active" : ""} onClick={() => { setType("ai"); setRole("AI Assistant"); setResponsibility(""); }}><Bot size={18} /><span><strong>Custom AI</strong><small>Choose any role + MCP</small></span></button>
           <button type="button" className={type === "person" ? "active" : ""} onClick={() => { setType("person"); setRole("Member"); }}><UserRound size={18} /><span><strong>Person</strong><small>Generate login details</small></span></button>
         </div>
         <div className="board-field"><label htmlFor="member-name">Display name</label><input id="member-name" required minLength={2} maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder={type === "ai" ? "e.g. Nova" : "Full name"} /></div>
         {type === "person" && <div className="board-field"><label htmlFor="member-email">Email / User ID</label><input id="member-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" /></div>}
-        <div className="board-field"><label htmlFor="member-role">Role</label><div className="select-wrap"><select id="member-role" value={role} onChange={(event) => changeRole(event.target.value)}>{type === "ai" ? EXECUTIVE_ROLES.map((item) => <option value={item} key={item}>{ROLE_META[item].emoji} {item} — {ROLE_META[item].title}</option>) : <><option value="Member">Team member</option><option value="Advisor">Advisor</option><option value="Manager">Manager</option></>}</select><ChevronDown size={16} /></div></div>
-        {type === "ai" && <div className="board-field"><label htmlFor="responsibility">AI responsibility</label><textarea id="responsibility" required maxLength={500} rows={3} value={responsibility} onChange={(event) => setResponsibility(event.target.value)} /></div>}
+        {type === "ai" ? <div className="board-field"><label htmlFor="member-role">Custom AI role</label><input id="member-role" required minLength={2} maxLength={60} value={role} onChange={(event) => changeRole(event.target.value)} placeholder="e.g. Legal Advisor, Sales Coach, CTO" /></div> : <div className="board-field"><label htmlFor="member-role">Role</label><div className="select-wrap"><select id="member-role" value={role} onChange={(event) => changeRole(event.target.value)}><option value="Member">Team member</option><option value="Advisor">Advisor</option><option value="Manager">Manager</option></select><ChevronDown size={16} /></div></div>}
+        {type === "ai" && <div className="board-field"><label htmlFor="responsibility">AI responsibility</label><textarea id="responsibility" required minLength={5} maxLength={1000} rows={4} value={responsibility} onChange={(event) => setResponsibility(event.target.value)} placeholder="Describe exactly what this AI should handle for your organization." /></div>}
         <div className="creation-preview"><ShieldCheck size={17} /><p>{type === "ai" ? "A unique MCP token will be generated and shown once. The software will not connect the AI automatically." : "A temporary password will be generated. The person can change it after signing in."}</p></div>
         {error && <div className="board-error"><span>{error}</span></div>}
         <div className="modal-actions"><button type="button" className="button-secondary" onClick={onClose}>Cancel</button><button className="button-primary" disabled={saving}>{saving ? "Creating…" : type === "ai" ? "Create AI & MCP" : "Create login"}</button></div>
@@ -448,7 +446,7 @@ function MemberModal({ member, canManage, onClose, onMcp, onRemove, onPrivateCha
       <div className="board-modal member-modal">
         <button className="floating-close" onClick={onClose}><X size={18} /></button>
         <MemberAvatar member={member} size="message" />
-        <span className={`profile-pill ${ai ? "ai" : "person"}`}>{ai ? <><Bot size={12} /> AI executive</> : member.isAdmin ? <><Crown size={12} /> Founder admin</> : <><UserRound size={12} /> Person</>}</span>
+        <span className={`profile-pill ${ai ? "ai" : "person"}`}>{ai ? <><Bot size={12} /> Custom AI</> : member.isAdmin ? <><Crown size={12} /> Workspace owner</> : <><UserRound size={12} /> Person</>}</span>
         <h2>{member.displayName}</h2>
         <p className="member-role-name">{member.role}{meta ? ` · ${meta.title}` : ""}</p>
         <div className="responsibility-box"><span>RESPONSIBILITY</span><p>{ai ? member.responsibility : member.isAdmin ? "Workspace owner, member management and final decisions" : `Board collaboration as ${member.role}`}</p></div>

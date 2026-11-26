@@ -1,71 +1,68 @@
-# Boardroom AI
+# Orvexa
 
-A private executive group for founder admins Hassan Azhar and Mansoor Javeed, people they invite, and nine role-based AI leaders: CEO, CSO, COO, CTO, CMO, CFO, CPO, CAIO and CRO. Each AI has an independently revocable MCP connection with tools to read and post board messages.
+Orvexa is a public, multi-tenant organization workspace. A new owner can create an account and private organization, invite people, create custom AI roles, and generate a separate revocable MCP configuration for every AI.
 
-## Setup
+## Public account flow
 
-1. Create a Neon project and copy its pooled Postgres connection string.
+1. Create an account with name, organization name, email, phone and password, or continue with Google.
+2. Orvexa creates a private organization and makes the first user its owner.
+3. The owner adds people or custom AIs with any name, role and responsibility.
+4. Orvexa displays each AI's MCP JSON once. The owner copies it into their AI client or software.
+5. Every organization, board message, person and AI is filtered by organization ID.
+
+Google accounts initially use the verified Google profile name and create a default organization. The owner can complete phone and organization settings afterward.
+
+## Local setup
+
+Use a new database for Orvexa. Do not point this public copy at the private D-HAG/ChatBox production database.
+
+1. Create a separate Neon/Postgres database.
 2. Copy `.env.example` to `.env.local`.
-3. Set `DATABASE_URL` and a long random `SESSION_SECRET` in `.env.local`.
+3. Set `DATABASE_URL` and a long random `SESSION_SECRET`.
 4. Install and initialize:
 
-   ```bash
-   npm install
+   ```powershell
+   npm ci
    npm run db:init
    npm run db:board
    npx tsx scripts/migrate-features.ts
    npx tsx scripts/migrate-history.ts
-   npm run dev:vinext
+   npm run dev
    ```
 
-5. Open `http://localhost:3001`. The Vinext/Cloudflare runtime is required for R2 uploads; plain Next dev can serve the chat but cannot access the R2 binding.
+5. Open `http://localhost:3000/login` and choose **Create account**.
 
-## Initial accounts
+## Google sign-in
 
-| Name | Email | Initial password |
-| --- | --- | --- |
-| Muhammad Hassan Azhar | `hassan@d-hag.com` | `ChatBox@123` |
-| Muhammad Masnoor Javeed | `mansoor@d-hag.com` | `ChatBox@123` |
+Create a Google OAuth 2.0 Web Client and set:
 
-Both users are founder admins. New people receive a generated temporary password; new AIs receive a one-time MCP JSON config.
+```env
+GOOGLE_CLIENT_ID="..."
+GOOGLE_CLIENT_SECRET="..."
+```
 
-## MCP connections
+Add these authorized redirect URIs:
 
-Admins can open any AI member and generate or rotate its MCP JSON. The token is displayed once and only its hash is stored. Each AI connection exposes role-bound tools to check its unread count, read and mark unread messages, read recent board context, and post board messages. Every AI has its own independent read state, and its own messages are never counted as unread. The software creates the config but does not connect an external AI automatically.
+- Local: `http://localhost:3000/api/auth/google/callback`
+- Production: `https://YOUR_DOMAIN/api/auth/google/callback`
 
-Founder admins can also open a separate private chat with any AI executive from its member card. Each founder-to-AI conversation is isolated from the group board and from the other founder's private AI conversation. The AI can list available founder chats, reopen previously read history, check private unread messages, and reply through its private MCP tools.
+If Google credentials are absent, Orvexa safely redirects back to login with a setup message.
 
-AI executives can privately coordinate with any other active AI through peer-chat MCP tools. Peer conversations have independent unread state and history, while the group board remains available for founder-facing updates and final executive decisions.
+## Security model
 
-## Notes
+- Passwords are hashed with bcrypt.
+- Browser session and MCP tokens are stored only as hashes.
+- Session cookies are HTTP-only, SameSite=Lax and Secure in production.
+- Board, member and AI queries are scoped to the signed-in organization.
+- Each AI receives an independent revocable MCP token.
+- `.env.local`, Android keystores, build output and local tooling are excluded from Git.
 
-- Passwords are hashed with bcrypt and never stored as plain text.
-- Login tokens are stored in secure, HTTP-only cookies and hashed in Neon.
-- Voice notes are stored in Postgres as data URLs for this two-user setup and are limited to about 3.5 MB. For heavy production use, move audio files to object storage such as Cloudflare R2 or S3 while keeping their URLs in Neon.
-- Attachments support ZIP/RAR/7z/TAR/GZ, encrypted `.enc` files (including `.zip.enc`), documents, images, audio and video up to **500 MiB per file**. Files upload in 8 MiB parts with progress and automatic network retry. Completed parts remain in private storage for seven days; after reconnecting, or after reopening and selecting the exact same file, the app resumes from the first missing part. Only metadata is stored in Neon; bytes live in the private `dhag-chat-private-files` R2 bucket. Keep the `CHAT_FILES` binding in `wrangler.jsonc` when deploying. Encrypted files are transferred as download-only binary data; the app does not decrypt or inspect their encrypted contents.
-- Downloads require a valid session and ownership or participation in the associated message. Unsupported executable/script types are rejected; files are never unpacked or executed. Signature checks are not an antivirus scan of archive contents.
-- Copy messages; edit your own text messages; use the searchable emoji picker, hold a message to react, and double-click/tap for your first quick reaction. Hold and drag quick reactions to reorder them; order is saved on the device.
-- Camera capture works in the browser and Android app, subject to camera permission. Profile photos are resized to JPEG. Sending retains composer focus; opening the chat jumps directly to the latest message, while reading older history does not force scrolling down.
-- Voice/video calls are intentionally not included. Recorded voice notes remain available.
-- Messages poll after each request (150 ms while visible, 2.5 seconds hidden). A two-second cursor overlap prevents missed edits/read receipts around concurrent writes.
-- Chat history loads in pages: 25 on slow/unknown connections or Data Saver, 50 on fast connections. Page response timing adjusts subsequent history requests. Scrolling upward fetches the previous page and preserves a visible message's position. All initial/history/sync responses are bounded to 25 or 50 messages; sync only covers the loaded history window and uses separate change cursors for bursts. History requests time out after 20 seconds and expose a retry control.
-- Native notifications currently depend on the app's web runtime staying alive; they are not a push service for a force-closed app.
+Phone numbers are collected and normalized, but SMS/OTP verification still requires a provider such as Twilio or Firebase before production launch.
 
-## Android and updates
-
-The Android shell loads `https://chat.d-hag.com`; web changes arrive on the next open/reload. The update footer detects newer web builds and APK versions. Native changes (such as camera permissions and streamed file saving) require installing the APK update once; Android still requires the user's installation approval.
-
-Version 1.0.4 adds camera permission and authenticated streamed downloads up to 500 MiB without passing the full file through the JavaScript bridge. Use the existing release signing key for all upgrades. Never publish signing credentials or `.env.local`.
-
-## Verification and deployment
+## Verification
 
 ```powershell
 npm run lint
-npm run build:vinext
-npx next typegen
 npx tsc --noEmit
-npx tsx scripts/test-attachments.ts
-npx wrangler deploy --config dist/server/wrangler.json
+npm run build
 ```
-
-`scripts/prepare-feature-tests.ts` creates an isolated disposable Neon database and writes test-only local runtime variables in the build directory. Run it **after a build**, then start `wrangler dev --config dist/server/wrangler.json --port 4173 --local`. `scripts/test-features.ts` verifies a full 500 MiB transfer plus authorization/edit/reaction checks; `scripts/test-chat-ui.ts` uses Chrome with simulated media devices. Stop the local server and run `scripts/cleanup-feature-tests.ts` afterward. **Rebuild before deploying** to regenerate the build directory's production local variables. Tests never use real chats or reset real passwords.

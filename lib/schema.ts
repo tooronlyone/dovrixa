@@ -1,10 +1,21 @@
 import { boolean, index, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 
+export const organizations = pgTable("organizations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: varchar("name", { length: 140 }).notNull(),
+  slug: varchar("slug", { length: 160 }).notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   displayName: varchar("display_name", { length: 120 }).notNull(),
   email: varchar("email", { length: 180 }).notNull().unique(),
+  phone: varchar("phone", { length: 24 }).unique(),
   passwordHash: text("password_hash").notNull(),
+  authProvider: varchar("auth_provider", { length: 24 }).notNull().default("password"),
   avatarColor: varchar("avatar_color", { length: 24 }).notNull().default("green"),
   avatarUrl: text("avatar_url"),
   role: varchar("role", { length: 40 }).notNull().default("Member"),
@@ -14,7 +25,7 @@ export const users = pgTable("users", {
   lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [index("users_organization_idx").on(table.organizationId)]);
 
 export const sessions = pgTable("sessions", {
   tokenHash: varchar("token_hash", { length: 64 }).primaryKey(),
@@ -54,6 +65,7 @@ export const messageReactions = pgTable("message_reactions", {
 
 export const aiAgents = pgTable("ai_agents", {
   id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   displayName: varchar("display_name", { length: 120 }).notNull(),
   role: varchar("role", { length: 40 }).notNull(),
   responsibility: text("responsibility").notNull(),
@@ -65,17 +77,20 @@ export const aiAgents = pgTable("ai_agents", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
-  uniqueIndex("ai_agents_role_idx").on(table.role),
+  uniqueIndex("ai_agents_organization_role_idx").on(table.organizationId, table.role),
+  index("ai_agents_organization_idx").on(table.organizationId),
   index("ai_agents_active_idx").on(table.isActive),
 ]);
 
 export const boardMessages = pgTable("board_messages", {
   id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "cascade" }),
   senderUserId: uuid("sender_user_id").references(() => users.id, { onDelete: "set null" }),
   senderAiId: uuid("sender_ai_id").references(() => aiAgents.id, { onDelete: "set null" }),
   content: text("content").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
+  index("board_messages_organization_idx").on(table.organizationId, table.createdAt, table.id),
   index("board_messages_created_idx").on(table.createdAt, table.id),
   index("board_messages_user_idx").on(table.senderUserId),
   index("board_messages_ai_idx").on(table.senderAiId),
@@ -118,6 +133,7 @@ export const aiPeerMessages = pgTable("ai_peer_messages", {
 ]);
 
 export type User = typeof users.$inferSelect;
+export type Organization = typeof organizations.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type AiAgent = typeof aiAgents.$inferSelect;
 export type BoardMessage = typeof boardMessages.$inferSelect;
