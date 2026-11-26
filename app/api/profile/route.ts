@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { compare, hash } from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/schema";
@@ -43,7 +43,11 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function GET() {
-  if (!await getCurrentUser()) return errorResponse('Unauthorized', 401);
-  const profiles = await getDb().select({ id: users.id, displayName: users.displayName, email: users.email, avatarColor: users.avatarColor, avatarUrl: users.avatarUrl }).from(users);
+  const currentUser = await getCurrentUser();
+  if (!currentUser) return errorResponse('Unauthorized', 401);
+  const profiles = await getDb()
+    .select({ id: users.id, displayName: users.displayName, email: users.email, avatarColor: users.avatarColor, avatarUrl: users.avatarUrl })
+    .from(users)
+    .where(and(eq(users.organizationId, currentUser.organizationId), eq(users.isActive, true)));
   return NextResponse.json({ profiles }, { headers: { 'Cache-Control': 'no-store' } });
 }

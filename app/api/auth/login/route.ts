@@ -6,10 +6,12 @@ import { normalizeEmail, normalizePhone } from "@/lib/accounts";
 import { getDb } from "@/lib/db";
 import { users } from "@/lib/schema";
 import { errorResponse, serverError } from "@/lib/api";
+import { readJson, sameOrigin } from "@/lib/request";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    if (!sameOrigin(request)) return errorResponse("Invalid origin", 403);
+    const body = await readJson(request, 16_000);
     const identifier = typeof body.identifier === "string" ? body.identifier.trim() : typeof body.email === "string" ? body.email.trim() : "";
     const email = normalizeEmail(identifier);
     const phone = normalizePhone(identifier);
