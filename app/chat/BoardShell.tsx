@@ -210,9 +210,9 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
     }
   }
 
-  async function copySecret() {
+  async function copySecret(customText?: string) {
     if (!secret) return;
-    await navigator.clipboard.writeText(secret.value);
+    await navigator.clipboard.writeText(customText ?? secret.value);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   }
@@ -426,6 +426,46 @@ function AddMemberModal({ onClose, onCreated }: { onClose: () => void; onCreated
           <button type="button" className={type === "ai" ? "active" : ""} onClick={() => { setType("ai"); setRole("AI Assistant"); setResponsibility(""); }}><Bot size={18} /><span><strong>Custom AI</strong><small>Choose any role + MCP</small></span></button>
           <button type="button" className={type === "person" ? "active" : ""} onClick={() => { setType("person"); setRole("Member"); }}><UserRound size={18} /><span><strong>Person</strong><small>Generate login details</small></span></button>
         </div>
+        {type === "ai" && (
+          <div className="preset-container">
+            <span className="preset-label">Quick AI Presets</span>
+            <div className="preset-chips">
+              <button
+                type="button"
+                className="preset-chip"
+                onClick={() => {
+                  if (!displayName) setDisplayName("Nova");
+                  setRole("CTO");
+                  setResponsibility("System architecture, technical specifications, code review, and engineering roadmaps.");
+                }}
+              >
+                <span>💻</span> CTO Architect
+              </button>
+              <button
+                type="button"
+                className="preset-chip"
+                onClick={() => {
+                  if (!displayName) setDisplayName("Echo");
+                  setRole("Growth Marketer");
+                  setResponsibility("Funnel optimization, marketing campaigns, ad copy, and organic acquisition.");
+                }}
+              >
+                <span>📢</span> Growth Marketer
+              </button>
+              <button
+                type="button"
+                className="preset-chip"
+                onClick={() => {
+                  if (!displayName) setDisplayName("Orbit");
+                  setRole("Executive Assistant");
+                  setResponsibility("Action item tracking, executive summaries, meeting minutes, and board organization.");
+                }}
+              >
+                <span>📋</span> Executive Assistant
+              </button>
+            </div>
+          </div>
+        )}
         <div className="board-field"><label htmlFor="member-name">Display name</label><input id="member-name" required minLength={2} maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder={type === "ai" ? "e.g. Nova" : "Full name"} /></div>
         {type === "person" && <div className="board-field"><label htmlFor="member-email">Email / User ID</label><input id="member-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" /></div>}
         {type === "ai" ? <div className="board-field"><label htmlFor="member-role">Custom AI role</label><input id="member-role" required minLength={2} maxLength={60} value={role} onChange={(event) => changeRole(event.target.value)} placeholder="e.g. Legal Advisor, Sales Coach, CTO" /></div> : <div className="board-field"><label htmlFor="member-role">Role</label><div className="select-wrap"><select id="member-role" value={role} onChange={(event) => changeRole(event.target.value)}><option value="Member">Team member</option><option value="Advisor">Advisor</option><option value="Manager">Manager</option></select><ChevronDown size={16} /></div></div>}
@@ -459,15 +499,158 @@ function MemberModal({ member, canManage, onClose, onMcp, onRemove, onPrivateCha
   );
 }
 
-function SecretModal({ secret, copied, onCopy, onClose }: { secret: { title: string; copyLabel: string; value: string; note: string }; copied: boolean; onCopy: () => void; onClose: () => void }) {
+function SecretModal({
+  secret,
+  copied,
+  onCopy,
+  onClose,
+}: {
+  secret: { title: string; copyLabel: string; value: string; note: string };
+  copied: boolean;
+  onCopy: (customText?: string) => void;
+  onClose: () => void;
+}) {
+  const [activeTab, setActiveTab] = useState<"cursor" | "claude" | "antigravity" | "raw">("cursor");
+  const [isOnline, setIsOnline] = useState(false);
+
+  const mcpInfo = useMemo(() => {
+    try {
+      const parsed = JSON.parse(secret.value);
+      if (parsed && typeof parsed === "object" && parsed.mcpServers) {
+        const serverKey = Object.keys(parsed.mcpServers)[0] || "orvexa-ai";
+        const serverObj = parsed.mcpServers[serverKey] || {};
+        const url = String(serverObj.url || "");
+        const authHeader = String(serverObj.headers?.Authorization || serverObj.headers?.authorization || "");
+        const match = url.match(/\/api\/mcp\/([^/?#]+)/);
+        const agentId = match ? match[1] : "";
+        return { serverKey, url, authHeader, agentId };
+      }
+    } catch {
+      // Non-JSON credentials
+    }
+    return null;
+  }, [secret.value]);
+
+  useEffect(() => {
+    if (!mcpInfo?.agentId) return;
+    let active = true;
+    async function checkPresence() {
+      try {
+        const res = await fetch("/api/members");
+        if (!res.ok) return;
+        const data = await res.json();
+        const found = (data.members || []).find((m: { id: string; lastActiveAt?: string | null }) => m.id === mcpInfo?.agentId);
+        if (found?.lastActiveAt) {
+          const diff = Date.now() - new Date(found.lastActiveAt).getTime();
+          if (diff < 120_000 && active) {
+            setIsOnline(true);
+          }
+        }
+      } catch {
+        // Polling catch
+      }
+    }
+    void checkPresence();
+    const interval = setInterval(checkPresence, 3000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [mcpInfo?.agentId]);
+
+  const snippet = useMemo(() => {
+    if (!mcpInfo) return { content: secret.value, tip: "" };
+    if (activeTab === "cursor") {
+      return {
+        content: JSON.stringify({
+          mcpServers: {
+            [mcpInfo.serverKey]: {
+              url: mcpInfo.url,
+              headers: { authorization: mcpInfo.authHeader },
+            },
+          },
+        }, null, 2),
+        tip: "Tip: Save to .cursor/mcp.json in your workspace root.",
+      };
+    }
+    if (activeTab === "claude") {
+      return {
+        content: JSON.stringify({
+          mcpServers: {
+            [mcpInfo.serverKey]: {
+              command: "npx",
+              args: ["-y", "mcp-remote", mcpInfo.url, "--header", `authorization: ${mcpInfo.authHeader}`],
+            },
+          },
+        }, null, 2),
+        tip: "Tip: Add to claude_desktop_config.json (%APPDATA%\\Claude on Windows, ~/Library/Application Support/Claude on Mac).",
+      };
+    }
+    if (activeTab === "antigravity") {
+      return {
+        content: `agy mcp add ${mcpInfo.serverKey} --url "${mcpInfo.url}" --header "authorization: ${mcpInfo.authHeader}"`,
+        tip: "Tip: Run this command in terminal to connect via Google Antigravity CLI.",
+      };
+    }
+    return {
+      content: secret.value,
+      tip: "Tip: Raw MCP server configuration for custom environments.",
+    };
+  }, [mcpInfo, activeTab, secret.value]);
+
   return (
     <div className="board-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div className="board-modal secret-modal">
         <div className="success-mark"><Check size={22} /></div>
         <h2>{secret.title}</h2>
         <p>{secret.note}</p>
-        <pre>{secret.value}</pre>
-        <button className="button-primary full" onClick={onCopy}>{copied ? <Check size={16} /> : <Clipboard size={16} />}{copied ? "Copied" : secret.copyLabel}</button>
+
+        {mcpInfo && (
+          <div className={`handshake-badge ${isOnline ? "online" : "waiting"}`}>
+            {isOnline ? "🟢 Agent Online & Ready!" : "⏳ Waiting for initial AI connection..."}
+          </div>
+        )}
+
+        {mcpInfo && (
+          <div className="client-tabs">
+            <button
+              type="button"
+              className={`client-tab ${activeTab === "cursor" ? "active" : ""}`}
+              onClick={() => setActiveTab("cursor")}
+            >
+              Cursor
+            </button>
+            <button
+              type="button"
+              className={`client-tab ${activeTab === "claude" ? "active" : ""}`}
+              onClick={() => setActiveTab("claude")}
+            >
+              Claude Desktop
+            </button>
+            <button
+              type="button"
+              className={`client-tab ${activeTab === "antigravity" ? "active" : ""}`}
+              onClick={() => setActiveTab("antigravity")}
+            >
+              Antigravity / CLI
+            </button>
+            <button
+              type="button"
+              className={`client-tab ${activeTab === "raw" ? "active" : ""}`}
+              onClick={() => setActiveTab("raw")}
+            >
+              Raw JSON
+            </button>
+          </div>
+        )}
+
+        <pre>{snippet.content}</pre>
+        {snippet.tip && <div className="secret-tip">{snippet.tip}</div>}
+
+        <button className="button-primary full" onClick={() => onCopy(snippet.content)}>
+          {copied ? <Check size={16} /> : <Clipboard size={16} />}
+          {copied ? "Copied" : activeTab === "antigravity" ? "Copy CLI Command" : secret.copyLabel}
+        </button>
         <button className="button-secondary full" onClick={onClose}>Done</button>
       </div>
     </div>

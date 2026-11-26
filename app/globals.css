@@ -466,6 +466,18 @@ body { padding-bottom: var(--update-height, 34px); }
 .secret-modal h2 { margin: 0 0 6px; font-size: 20px; }
 .secret-modal > p { max-width: 390px; margin: 0 auto 16px; color: var(--board-muted); font-size: 10px; line-height: 1.5; }
 .secret-modal pre { max-height: 260px; margin: 0; padding: 13px; overflow: auto; border: 1px solid #e0e2e0; border-radius: 11px; text-align: left; color: #dbe7f8; background: #17253b; font: 10px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.client-tabs { display: flex; gap: 6px; margin: 12px 0 8px; background: #f0f2f1; padding: 4px; border-radius: 10px; }
+.client-tab { flex: 1; padding: 6px 8px; font-size: 11px; font-weight: 600; border-radius: 7px; border: none; background: transparent; color: var(--board-muted); cursor: pointer; transition: all 0.15s; white-space: nowrap; }
+.client-tab.active { background: white; color: #17253b; box-shadow: 0 1px 3px rgba(0,0,0,0.08); font-weight: 700; }
+.secret-tip { margin: 8px 0 12px; font-size: 11px; color: var(--board-muted); text-align: left; background: #f6f8f7; padding: 7px 11px; border-radius: 8px; border: 1px solid #e2e6e4; line-height: 1.4; }
+.handshake-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 16px; font-size: 11px; font-weight: 600; margin: 0 auto 12px; }
+.handshake-badge.waiting { background: #fff8e6; color: #9a6700; border: 1px solid #ffe599; }
+.handshake-badge.online { background: #e6f9ed; color: #157347; border: 1px solid #b7ebd0; }
+.preset-container { margin: 4px 0 12px; text-align: left; }
+.preset-label { display: block; font-size: 11px; font-weight: 700; color: var(--board-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+.preset-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-chip { padding: 5px 11px; font-size: 11px; font-weight: 600; border-radius: 16px; border: 1px solid #d0d7d4; background: #f6f8f7; color: #2d3733; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 5px; }
+.preset-chip:hover { background: #eaf0ed; border-color: #216d48; color: #216d48; }
 .members-scrim { display: none; }
 
 .back-to-board { min-height: 38px; margin: 12px 14px 0; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; gap: 7px; color: var(--green); background: white; font-size: 12px; font-weight: 750; }
