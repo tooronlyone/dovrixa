@@ -227,7 +227,7 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
     <main className="board-page">
       <div className="board-app">
         <aside className="board-rail">
-          <div className="board-logo"><span><Sparkles size={21} /></span><div><strong>Boardroom</strong><small>AI command center</small></div></div>
+          <div className="board-logo"><Image src="/brand/orvexa-logo.png" alt="Orvexa" width={132} height={50} priority /><small>Organization command center</small></div>
           <nav className="rail-nav" aria-label="Main navigation">
             <button className="active"><MessageSquareText size={19} /><span>Board chat</span><b>{messages.length || ""}</b></button>
             {currentUser.isAdmin && <button onClick={() => router.push("/chat/personal")}><MessageCircle size={19} /><span>Founder DM</span><i>Private</i></button>}

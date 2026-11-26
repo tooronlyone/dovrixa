@@ -16,8 +16,8 @@ if (typeof Object.hasOwn !== "function") {
 `;
 
 export const metadata: Metadata = {
-  title: "Boardroom AI",
-  description: "A private executive workspace for founders, people and role-based AI leaders.",
+  title: "Orvexa",
+  description: "A secure workspace for organizations, people and role-based AI leaders.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

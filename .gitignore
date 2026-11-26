@@ -9,6 +9,7 @@ npm-debug.log*
 .cloudflare/
 .wrangler/
 .tooling/
+.artifacts/
 android/.gradle/
 android/build/
 android/app/build/
