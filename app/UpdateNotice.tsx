@@ -1,10 +1,16 @@
 'use client';
 import { useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 
 export default function BrandFooter() {
+  const pathname = usePathname();
   const footerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
+    if (pathname === '/login') {
+      document.documentElement.style.setProperty('--update-height', '0px');
+      return;
+    }
     const updateHeight = () => {
       if (footerRef.current) {
         document.documentElement.style.setProperty(
@@ -21,7 +27,11 @@ export default function BrandFooter() {
       observer.disconnect();
       window.removeEventListener('resize', updateHeight);
     };
-  }, []);
+  }, [pathname]);
+
+  if (pathname === '/login') {
+    return null;
+  }
 
   return (
     <footer ref={footerRef} className="brand-footer" aria-label="D-HAG & Orvexa Platform Footer">

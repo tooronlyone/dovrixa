@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  devIndicators: false,
   env: { NEXT_PUBLIC_CHAT_BUILD: process.env.NEXT_PUBLIC_CHAT_BUILD || new Date().toISOString() },
   headers: async () => [
     {

@@ -66,10 +66,27 @@ export default function LoginForm({ initialError = "" }: { initialError?: string
           <h2>{mode === "register" ? "Build your workspace" : "Welcome back"}</h2>
           <p className="form-subtitle">{mode === "register" ? "Create your account and organization in one step." : "Sign in to open your organization workspace."}</p>
           {mode === "register" && <>
-            <div className="field"><label htmlFor="display-name">Your name</label><input id="display-name" autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Your full name" /></div>
-            <div className="field"><label htmlFor="organization-name">Organization name</label><div className="input-with-icon"><Building2 size={17} /><input id="organization-name" autoComplete="organization" required minLength={2} maxLength={140} value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} placeholder="Your company or team" /></div></div>
-            <div className="field"><label htmlFor="register-email">Email address</label><input id="register-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" /></div>
-            <div className="field"><label htmlFor="phone">Phone number</label><input id="phone" type="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92 300 1234567" /></div>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="display-name">Your name</label>
+                <input id="display-name" autoComplete="name" required minLength={2} maxLength={120} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Full name" />
+              </div>
+              <div className="field">
+                <label htmlFor="phone">Phone number</label>
+                <input id="phone" type="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+92 300…" />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="organization-name">Organization name</label>
+              <div className="input-with-icon">
+                <Building2 size={15} />
+                <input id="organization-name" autoComplete="organization" required minLength={2} maxLength={140} value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} placeholder="Company or team name" />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="register-email">Email address</label>
+              <input id="register-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" />
+            </div>
           </>}
           {mode === "login" && <div className="field">
             <label htmlFor="identifier">Email or phone number</label>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
-import UpdateNotice from './UpdateNotice';
+import BrandFooter from './UpdateNotice';
 import "./globals.css";
 
 const legacyWebViewPolyfills = `
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body>
         {children}
-        <UpdateNotice />
+        <BrandFooter />
         <Script
           id="legacy-webview-polyfills"
           strategy="beforeInteractive"
