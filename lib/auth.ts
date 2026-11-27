@@ -10,6 +10,9 @@ const AUTH_CACHE_MS = 30_000;
 const authIdCache = new Map<string, { userId: string; validUntil: number }>();
 
 function hashToken(token: string) {
+  if (process.env.NODE_ENV === "production" && !process.env.SESSION_SECRET) {
+    throw new Error("SESSION_SECRET must be configured in production");
+  }
   return createHash("sha256")
     .update(`${token}.${process.env.SESSION_SECRET ?? "orvexa-local-session"}`)
     .digest("hex");

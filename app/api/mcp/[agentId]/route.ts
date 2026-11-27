@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { hashMcpToken } from "@/lib/board";
 import { getDb } from "@/lib/db";
+import { readJson } from "@/lib/request";
 import { aiAgents, aiDirectMessages, aiMessageReads, aiPeerMessages, boardMessages, users } from "@/lib/schema";
 
 type JsonRpcRequest = {
@@ -105,7 +106,7 @@ function formatTranscript(items: Array<{
 export async function POST(request: NextRequest, context: { params: Promise<{ agentId: string }> }) {
   let body: JsonRpcRequest;
   try {
-    body = await request.json();
+    body = (await readJson(request, 32_000)) as JsonRpcRequest;
   } catch {
     return rpcError(null, -32700, "Parse error");
   }
