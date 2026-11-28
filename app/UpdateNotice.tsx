@@ -7,7 +7,7 @@ export default function BrandFooter() {
   const footerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (pathname === '/login') {
+    if (pathname === '/login' || pathname.startsWith('/chat')) {
       document.documentElement.style.setProperty('--update-height', '0px');
       return;
     }
@@ -29,7 +29,7 @@ export default function BrandFooter() {
     };
   }, [pathname]);
 
-  if (pathname === '/login') {
+  if (pathname === '/login' || pathname.startsWith('/chat')) {
     return null;
   }
 

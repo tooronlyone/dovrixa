@@ -229,14 +229,15 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
         <aside className="board-rail">
           <div className="board-logo"><Image src="/brand/orvexa-logo.png" alt="Orvexa" width={132} height={50} style={{ width: "auto", height: "auto" }} priority /><small>{currentUser.organizationName || "Organization command center"}</small></div>
           <nav className="rail-nav" aria-label="Main navigation">
-            <button className="active"><MessageSquareText size={19} /><span>Board chat</span><b>{messages.length || ""}</b></button>
-            <button onClick={() => setMobileMembers(true)}><UsersRound size={19} /><span>Members</span><b>{members.length}</b></button>
-            <button onClick={() => currentUser.isAdmin && setAddOpen(true)}><Bot size={19} /><span>AI connections</span><i>{aiCount}</i></button>
+            <button className="active"><MessageSquareText size={20} /><span>Team group</span>{messages.length > 0 && <b>{messages.length}</b>}</button>
+            <button onClick={() => setMobileMembers(true)}><UsersRound size={20} /><span>People & AI</span><b>{members.length}</b></button>
+            <button onClick={() => currentUser.isAdmin && setAddOpen(true)}><Bot size={20} /><span>Add custom AI</span><i>{aiCount}</i></button>
           </nav>
           <div className="rail-callout">
-            <span className="callout-icon"><Zap size={16} /></span>
-            <strong>Your organization</strong>
-            <p>{peopleCount || 1} people + {aiCount} custom AIs working in one private workspace.</p>
+            <span className="callout-icon"><Zap size={18} /></span>
+            <strong>Quick setup</strong>
+            <p>{peopleCount || 1} people and {aiCount} custom AIs in this workspace.</p>
+            {currentUser.isAdmin && <button onClick={() => setAddOpen(true)}><Plus size={16} /> Add people or AI</button>}
           </div>
           <div className="rail-profile">
             <MemberAvatar member={{ ...currentUser, type: "person", lastActiveAt: new Date().toISOString() }} size="small" />
@@ -253,20 +254,20 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
               {members.filter((member) => member.type === "person" && member.isAdmin).slice(0, 3).map((member) => <MemberAvatar key={member.id} member={member} size="tiny" />)}
               <span>Owners</span>
             </div>
-            {currentUser.isAdmin && <button className="add-member-button" onClick={() => setAddOpen(true)}><Plus size={17} /><span>Add member</span></button>}
+            {currentUser.isAdmin && <button className="add-member-button" onClick={() => setAddOpen(true)}><Plus size={18} /><span>Add people or AI</span></button>}
           </header>
 
           <div className="board-feed">
             <div className="feed-inner">
-              <div className="welcome-card">
+              {!loading && messages.length === 0 && <div className="welcome-card">
                 <div className="welcome-mark"><Sparkles size={22} /></div>
-                <div><span>PRIVATE ORGANIZATION WORKSPACE</span><h2>Your people and AIs, in one place.</h2><p>You choose every AI name, role and responsibility. Each AI connects through its own secure MCP configuration.</p></div>
+                <div><span>YOUR PRIVATE TEAM GROUP</span><h2>Start with a message or add your team.</h2><p>People and AIs can work together here. Every custom AI gets its own secure MCP connection.</p></div>
                 <div className="welcome-stats"><strong>{peopleCount}<small>People</small></strong><strong>{aiCount}<small>Custom AIs</small></strong></div>
-              </div>
+              </div>}
 
               {error && <div className="board-error"><span>{error}</span><button onClick={() => setError("")}><X size={15} /></button></div>}
               {loading ? <MessageSkeleton /> : messages.length === 0 ? (
-                <div className="board-empty"><span><MessageSquareText size={25} /></span><h3>Start the first board discussion</h3><p>Share an objective, ask for a plan, or mention an executive role like CTO or CFO.</p></div>
+                <div className="board-empty"><span><MessageSquareText size={26} /></span><h3>No messages yet</h3><p>Send the first message to start your organization group.</p>{currentUser.isAdmin && <button onClick={() => setAddOpen(true)}><Plus size={17} /> Add people or AI</button>}</div>
               ) : (
                 <div className="message-list">
                   <div className="date-separator"><span>Board conversation</span></div>
@@ -298,10 +299,10 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
             <form className="board-composer" onSubmit={sendMessage}>
               <textarea rows={1} maxLength={5000} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void sendMessage(event); }
-              }} placeholder="Message the executive board…" aria-label="Message the executive board" />
+              }} placeholder="Type a message" aria-label="Message your organization group" />
               <button type="submit" disabled={!text.trim() || sending} aria-label="Send message"><Send size={18} /></button>
             </form>
-            <p><ShieldCheck size={12} /> Private workspace · AI access is isolated by role and token</p>
+            <p><ShieldCheck size={13} /> Private organization workspace</p>
           </footer>
         </section>
 
@@ -353,7 +354,7 @@ function MembersPanel({ className, members, total, query, onQuery, onClose, onSe
   const agents = members.filter((member) => member.type === "ai");
   return (
     <aside className={`members-panel ${className}`}>
-      <div className="members-head"><div><h2>Board members</h2><p>{total} seats in this room</p></div><button className="panel-close" onClick={onClose}><X size={18} /></button></div>
+      <div className="members-head"><div><h2>People & AI</h2><p>{total} members in this workspace</p></div><button className="panel-close" onClick={onClose} aria-label="Close member list"><X size={19} /></button></div>
       <label className="member-search"><Search size={16} /><input value={query} onChange={(event) => onQuery(event.target.value)} placeholder="Search name or role" /></label>
       <div className="member-scroll">
         <MemberSection title="Owners & people" count={people.length} members={people} onSelect={onSelect} />
