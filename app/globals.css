@@ -1020,7 +1020,9 @@ body:has(.board-page) {
 .board-field select { font-size: 14px; }
 .secret-modal pre { scrollbar-width: none; font-size: 12px; }
 
-@media (max-width: 1280px) {
+/* Keep all three workspace columns visible on normal laptops and at 125–150% zoom.
+   The older responsive rules already turn the member list into a drawer at 1180px. */
+@media (max-width: 1180px) {
   .board-app { grid-template-columns: 270px minmax(420px, 1fr); }
   .members-panel { bottom: 0; width: min(360px, 90vw); }
   .members-scrim { inset: 0; }

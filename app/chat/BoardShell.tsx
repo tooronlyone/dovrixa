@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Image from "next/image";
 import {
   Bot, Check, ChevronDown, Clipboard, Crown, LogOut, Menu, MessageSquareText,
-  MessageCircle, MoreHorizontal, Plus, Search, Send, ShieldCheck, Sparkles, Trash2,
+  MessageCircle, MoreHorizontal, Plus, Search, Send, ShieldCheck, Trash2,
   UserRound, UsersRound, X, Zap,
 } from "lucide-react";
 
@@ -259,12 +259,6 @@ export default function BoardShell({ initialUser }: { initialUser: CurrentUser }
 
           <div className="board-feed">
             <div className="feed-inner">
-              {!loading && messages.length === 0 && <div className="welcome-card">
-                <div className="welcome-mark"><Sparkles size={22} /></div>
-                <div><span>YOUR PRIVATE TEAM GROUP</span><h2>Start with a message or add your team.</h2><p>People and AIs can work together here. Every custom AI gets its own secure MCP connection.</p></div>
-                <div className="welcome-stats"><strong>{peopleCount}<small>People</small></strong><strong>{aiCount}<small>Custom AIs</small></strong></div>
-              </div>}
-
               {error && <div className="board-error"><span>{error}</span><button onClick={() => setError("")}><X size={15} /></button></div>}
               {loading ? <MessageSkeleton /> : messages.length === 0 ? (
                 <div className="board-empty"><span><MessageSquareText size={26} /></span><h3>No messages yet</h3><p>Send the first message to start your organization group.</p>{currentUser.isAdmin && <button onClick={() => setAddOpen(true)}><Plus size={17} /> Add people or AI</button>}</div>
