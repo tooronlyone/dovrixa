@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bot, Check, CheckCheck, MessageCircle, Send, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowLeft, Check, CheckCheck, MessageCircle, Send, ShieldCheck } from "lucide-react";
+import { FormattedMessage } from "@/components/FormattedMessage";
 
 type Founder = { id: string; displayName: string; email: string; avatarColor: string };
 type Agent = { id: string; displayName: string; role: string; responsibility: string; avatarColor: string; emoji: string };
@@ -43,7 +45,12 @@ export default function AiChatShell({ currentUser, agent }: { currentUser: Found
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const feedRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const initialLoadRef = useRef(true);
+  const followLatestRef = useRef(true);
+  const prevCountRef = useRef(0);
+  const [newMsgCount, setNewMsgCount] = useState(0);
   const firstLoad = useRef(true);
 
   const loadMessages = useCallback(async (quiet = false) => {
@@ -78,14 +85,48 @@ export default function AiChatShell({ currentUser, agent }: { currentUser: Found
   }, [loadMessages]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: loading ? "auto" : "smooth" });
+    if (loading) return;
+    if (initialLoadRef.current) {
+      endRef.current?.scrollIntoView({ behavior: "auto" });
+      initialLoadRef.current = false;
+      prevCountRef.current = messages.length;
+      return;
+    }
+    if (messages.length > prevCountRef.current) {
+      const added = messages.length - prevCountRef.current;
+      prevCountRef.current = messages.length;
+      if (followLatestRef.current) {
+        endRef.current?.scrollIntoView({ behavior: "smooth" });
+        setNewMsgCount(0);
+      } else {
+        setNewMsgCount((c) => c + added);
+      }
+    } else {
+      prevCountRef.current = messages.length;
+    }
   }, [messages.length, loading]);
+
+  function handleFeedScroll() {
+    const el = feedRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    followLatestRef.current = nearBottom;
+    if (nearBottom) setNewMsgCount(0);
+  }
+
+  function jumpToLatest() {
+    followLatestRef.current = true;
+    setNewMsgCount(0);
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }
 
   async function sendMessage(event: React.FormEvent) {
     event.preventDefault();
     const content = text.trim();
     if (!content || sending) return;
     setText(""); setSending(true); setError("");
+    followLatestRef.current = true;
+    setNewMsgCount(0);
     const optimistic: AiDirectMessage = {
       id: `temp-${Date.now()}`,
       founderUserId: currentUser.id,
@@ -120,7 +161,7 @@ export default function AiChatShell({ currentUser, agent }: { currentUser: Found
     <main className="chat-page">
       <div className="chat-app ai-private-app">
         <aside className="sidebar">
-          <div className="sidebar-top"><span className="brand-mark"><Bot size={19} /></span><div className="sidebar-brand"><strong>AI Private Chat</strong><span>Founder-only conversation</span></div></div>
+          <div className="sidebar-top"><Image src="/icon.svg" alt="Dovrixa" width={42} height={42} unoptimized /><div className="sidebar-brand"><strong>AI Private Chat</strong><span>Founder-only conversation</span></div></div>
           <button className="back-to-board" onClick={() => router.push("/chat")}><ArrowLeft size={16} /> Back to boardroom</button>
           <div className="sidebar-label">AI executive</div>
           <div className="contact-card">
@@ -138,7 +179,15 @@ export default function AiChatShell({ currentUser, agent }: { currentUser: Found
             <div className="chat-header-copy"><strong>{agent.displayName} · {agent.role}</strong><span className={presence.online ? "active" : "offline"}>{presence.online ? "● " : ""}{presenceLabel(presence)}</span></div>
           </header>
 
-          <div className="messages">
+          <div className="messages" ref={feedRef} onScroll={handleFeedScroll}>
+            {newMsgCount > 0 && (
+              <div className="new-msg-top-banner">
+                <button type="button" onClick={jumpToLatest}>
+                  <ArrowDown size={14} />
+                  <span>{newMsgCount === 1 ? "New message" : `${newMsgCount} new messages`} — Jump to latest</span>
+                </button>
+              </div>
+            )}
             <div className="messages-inner">
               {loading && <div className="empty-chat"><p>Loading private conversation…</p></div>}
               {!loading && messages.length === 0 && <div className="empty-chat"><div className="empty-icon"><MessageCircle size={25} /></div><h3>Start a private chat with {agent.role}</h3><p>Only you and {agent.displayName} can access this conversation. The AI will read it through its assigned MCP.</p></div>}
@@ -147,7 +196,7 @@ export default function AiChatShell({ currentUser, agent }: { currentUser: Found
                 const mine = message.senderUserId === currentUser.id;
                 const pending = message.id.startsWith("temp-");
                 return <div className={`message-row ${mine ? "mine" : ""}`} key={message.id}>
-                  <div className="message-bubble">{message.content}<div className="message-meta"><span>{timeLabel(message.createdAt)}</span>{mine && (pending ? <span>Sending…</span> : message.readAt ? <><CheckCheck size={12} /><span>Seen by AI</span></> : <><Check size={12} /><span>Not seen yet</span></>)}</div></div>
+                  <div className="message-bubble"><FormattedMessage text={message.content} /><div className="message-meta"><span>{timeLabel(message.createdAt)}</span>{mine && (pending ? <span>Sending…</span> : message.readAt ? <><CheckCheck size={12} /><span>Seen by AI</span></> : <><Check size={12} /><span>Not seen yet</span></>)}</div></div>
                 </div>;
               })}
               <div ref={endRef} />

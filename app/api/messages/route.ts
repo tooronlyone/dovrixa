@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
-import { getCurrentSessionTokenHash, getCurrentUserId } from "@/lib/auth";
+import { getCurrentSessionTokenHash, getCurrentUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { errorResponse, serverError } from "@/lib/api";
 import { validAttachment, LEGACY_FILE_SIZE } from '@/lib/attachments';
-import { validId } from '@/lib/request';
+import { sameOrigin, validId } from '@/lib/request';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { decryptText, encryptText } from '@/lib/crypto';
+import { getHumanAccessStatus } from '@/lib/subscriptions';
 
 function attachmentIsValid(content: string, kind: "image" | "file") {
   try {
@@ -18,6 +21,15 @@ export async function GET(request: NextRequest) {
   try {
     const tokenHash = await getCurrentSessionTokenHash();
     if (!tokenHash) return errorResponse("Unauthorized", 401);
+    const currentUser = await getCurrentUser();
+    if (!currentUser) return errorResponse("Unauthorized", 401);
+    const humanAccess = await getHumanAccessStatus(
+      currentUser.id,
+      currentUser.organizationId,
+      currentUser.organizationPlan,
+      currentUser.organizationDowngradedAt,
+    );
+    const readOnlyCutoff = humanAccess.isOverLimit ? humanAccess.readOnlyCutoffAt : null;
     const db = getDb();
     const now = new Date();
     const sinceParam = request.nextUrl.searchParams.get("since");
@@ -61,15 +73,18 @@ export async function GET(request: NextRequest) {
         SELECT id, created_at FROM messages WHERE id=${beforeId || fromId}::uuid
           AND ((sender_id=(SELECT id FROM session_user_row) AND receiver_id=(SELECT id FROM partner_user_row))
             OR (receiver_id=(SELECT id FROM session_user_row) AND sender_id=(SELECT id FROM partner_user_row)))
+          ${readOnlyCutoff ? sql`AND created_at <= ${readOnlyCutoff}` : sql``}
       ), recent_window AS (
         SELECT id, created_at FROM messages
-        WHERE (sender_id=(SELECT id FROM session_user_row) AND receiver_id=(SELECT id FROM partner_user_row))
-          OR (receiver_id=(SELECT id FROM session_user_row) AND sender_id=(SELECT id FROM partner_user_row))
+        WHERE ((sender_id=(SELECT id FROM session_user_row) AND receiver_id=(SELECT id FROM partner_user_row))
+          OR (receiver_id=(SELECT id FROM session_user_row) AND sender_id=(SELECT id FROM partner_user_row)))
+          ${readOnlyCutoff ? sql`AND created_at <= ${readOnlyCutoff}` : sql``}
         ORDER BY created_at DESC,id DESC LIMIT ${pageSize}
       ), candidates AS (
         SELECT m.* FROM messages m
         WHERE ((m.sender_id=(SELECT id FROM session_user_row) AND m.receiver_id=(SELECT id FROM partner_user_row))
           OR (m.receiver_id=(SELECT id FROM session_user_row) AND m.sender_id=(SELECT id FROM partner_user_row)))
+          ${readOnlyCutoff ? sql`AND m.created_at <= ${readOnlyCutoff}` : sql``}
           ${beforeId ? sql`AND (m.created_at,m.id)<(SELECT created_at,id FROM anchor)` : sql``}
           ${hasValidSince ? sql`AND m.updated_at > ${since}
             AND (m.created_at,m.id) >= ${fromId ? sql`(SELECT created_at,id FROM anchor)` : sql`(SELECT created_at,id FROM recent_window ORDER BY created_at,id LIMIT 1)`}
@@ -116,12 +131,20 @@ export async function GET(request: NextRequest) {
         (SELECT id FROM page_rows ORDER BY created_at,id LIMIT 1) AS "oldestId",
         (SELECT json_build_object('time',updated_at,'id',id) FROM page_rows ORDER BY updated_at DESC,id DESC LIMIT 1) AS "changeCursor",
         (SELECT id FROM session_user_row) AS "currentUserId",
+        (SELECT organization_id FROM session_user_row) AS "organizationId",
         (SELECT last_active_at FROM users WHERE id = (SELECT id FROM partner_user_row)) AS "lastActiveAt"
       FROM message_rows
     `);
-    const row = result.rows[0] as { messages?: unknown; currentUserId?: unknown; lastActiveAt?: unknown; hasMore: boolean; oldestId: string | null; changeCursor: { time: string; id: string } | null } | undefined;
+    const row = result.rows[0] as { messages?: unknown; currentUserId?: unknown; organizationId?: unknown; lastActiveAt?: unknown; hasMore: boolean; oldestId: string | null; changeCursor: { time: string; id: string } | null } | undefined;
     if (!row?.currentUserId) return errorResponse("Unauthorized", 401);
-    const rowsWithReactions = Array.isArray(row?.messages) ? row.messages : [];
+    const orgScope = row.organizationId ? `org:${String(row.organizationId)}` : "";
+    const rawRows = Array.isArray(row?.messages) ? row.messages : [];
+    const rowsWithReactions = orgScope
+      ? rawRows.map((m: Record<string, unknown>) => ({
+          ...m,
+          content: typeof m.content === "string" ? decryptText(m.content, orgScope, "dm") : m.content,
+        }))
+      : rawRows;
     const lastActiveAt = row?.lastActiveAt ? new Date(String(row.lastActiveAt)) : null;
     const online = lastActiveAt !== null && now.getTime() - lastActiveAt.getTime() < 15_000;
     return NextResponse.json({
@@ -139,10 +162,21 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const origin = request.headers.get('origin');
-    if (origin && origin !== request.nextUrl.origin) return errorResponse('Invalid origin', 403);
-    const currentUserId = await getCurrentUserId();
-    if (!currentUserId) return errorResponse("Unauthorized", 401);
+    if (!sameOrigin(request)) return errorResponse('Invalid origin', 403);
+    const currentUser = await getCurrentUser();
+    if (!currentUser) return errorResponse("Unauthorized", 401);
+    const humanAccess = await getHumanAccessStatus(
+      currentUser.id,
+      currentUser.organizationId,
+      currentUser.organizationPlan,
+      currentUser.organizationDowngradedAt,
+    );
+    if (humanAccess.isOverLimit) {
+      return errorResponse("Workspace downgraded to Free. Extra members are in read-only mode until the subscription is renewed.", 403);
+    }
+    const currentUserId = currentUser.id;
+    const rate = checkRateLimit(`dm-post:${currentUserId}`, 40, 60 * 1000);
+    if (!rate.allowed) return errorResponse(`Too many messages. Please wait ${rate.retryAfterSec}s.`, 429);
     const reader = request.body?.getReader();
     if (!reader) return errorResponse('Missing request body');
     const chunks: Uint8Array[] = [];
@@ -188,6 +222,7 @@ export async function POST(request: NextRequest) {
         content = JSON.stringify({ fileId, name: file.name, mime: file.mime, size: Number(file.size), data: `/api/files/${fileId}`, caption: payload.caption });
       }
     }
+    const storedContent = encryptText(content, `org:${currentUser.organizationId}`, "dm");
     const now = new Date();
     const result = await db.execute(sql`
       WITH touch_user AS (
@@ -204,7 +239,7 @@ export async function POST(request: NextRequest) {
         LIMIT 1
       ), inserted AS (
       INSERT INTO messages (sender_id, receiver_id, kind, content, created_at, updated_at)
-      SELECT ${currentUserId}, partner.id, ${kind}, ${content}, ${now}, ${now}
+      SELECT ${currentUserId}, partner.id, ${kind}, ${storedContent}, ${now}, ${now}
       FROM partner
       WHERE ${fileId === null} OR EXISTS (SELECT 1 FROM upload_claim)
       RETURNING
@@ -222,6 +257,6 @@ export async function POST(request: NextRequest) {
     `);
     const inserted = result.rows[0];
     if (!inserted) return errorResponse("No support contact is available.", 404);
-    return NextResponse.json({ message: { ...inserted, reactions: [] } }, { status: 201 });
+    return NextResponse.json({ message: { ...inserted, content, reactions: [] } }, { status: 201 });
   } catch (error) { return serverError(error); }
 }

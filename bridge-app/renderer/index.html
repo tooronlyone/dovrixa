@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>Dovrixa Desktop Bridge</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Left Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-brand" id="brandStatus">
+        <div class="brand-logo-wrap">
+          <img src="../assets/icon.png" alt="Dovrixa" class="brand-logo" />
+          <span class="logo-dot" id="statusDot"></span>
+        </div>
+        <div class="status-value" id="statusText">Disconnected</div>
+      </div>
+
+      <nav class="nav-menu" aria-label="Bridge sections">
+        <button type="button" class="nav-item active" data-view="chat">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg>
+          <span class="nav-label">Chat</span>
+        </button>
+        <button type="button" class="nav-item" data-view="agents">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 13v2M15 13v2"/></svg>
+          <span class="nav-label">Agents</span>
+          <span class="nav-badge" id="navAgentBadge">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="work">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/></svg>
+          <span class="nav-label">Work</span>
+        </button>
+        <button type="button" class="nav-item" data-view="mcp">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+          <span class="nav-label">Health</span>
+          <span class="nav-badge" id="navMcpBadge">-</span>
+        </button>
+        <button type="button" class="nav-item" data-view="logs">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
+          <span class="nav-label">Activity</span>
+          <span class="nav-badge" id="navLogBadge">0</span>
+        </button>
+        <button type="button" class="nav-item" data-view="account">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+          <span class="nav-label">Account</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="pauseBtn" type="button" class="btn btn-secondary btn-full">Pause</button>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-area">
+      <!-- View: Chat (Dovrixa web app embedded; one login with the bridge) -->
+      <section class="view active view-chat" id="view-chat">
+        <div class="quota-banner" id="quotaBanner" hidden>
+          <span id="quotaText"></span>
+          <button type="button" class="btn btn-sm" id="quotaBtn">Choose another CLI</button>
+        </div>
+        <webview id="chatView" class="chat-webview" partition="persist:dovrixa-chat" src="about:blank"></webview>
+      </section>
+
+      <!-- View: Agents & CLIs -->
+      <section class="view" id="view-agents">
+        <header class="view-header">
+          <div>
+            <h1>Agents &amp; Wakeup Routing</h1>
+            <p>Map each workspace AI agent to a local CLI for silent background wakeups</p>
+          </div>
+          <div class="header-actions">
+            <button id="rescanBtn" type="button" class="btn btn-secondary btn-sm">Rescan CLIs</button>
+          </div>
+        </header>
+
+        <div class="stats-strip">
+          <div class="stat-box">
+            <div class="stat-label">Detected CLIs</div>
+            <div id="detectedList" class="detected-list"></div>
+          </div>
+          <div class="stat-box stat-compact">
+            <div class="stat-label">Workspace Agents</div>
+            <div class="stat-big" id="agentCount">0</div>
+          </div>
+          <div class="stat-box stat-compact">
+            <div class="stat-label">MCP Status</div>
+            <div class="stat-big" id="quickMcpStat">—</div>
+          </div>
+        </div>
+
+        <div class="panel grow-panel">
+          <div class="panel-head">
+            <span>Agent Routing Table</span>
+            <span class="panel-hint">Changes save automatically</span>
+          </div>
+          <div id="agentsList" class="agents-list scroll-area">
+            <div class="empty-state">
+              <div class="empty-title">No workspace connected</div>
+              <div class="empty-sub">Go to <strong>Account</strong> to sign in and load your AI agents.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Work (breaks and connected tools) -->
+      <section class="view" id="view-work">
+        <header class="view-header">
+          <div>
+            <h1>Work &amp; Tools</h1>
+            <p>How your AI team continues its work, and what it can use outside Dovrixa</p>
+          </div>
+        </header>
+
+        <div class="panel work-panel">
+          <div class="panel-head"><span>Continue after a break</span></div>
+          <div class="work-break">
+            <label for="workBreak">Break length</label>
+            <select id="workBreak">
+              <option value="0">Off (only work when I write)</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="120">2 hours</option>
+              <option value="240">4 hours</option>
+            </select>
+            <p id="workStatus" class="work-note"></p>
+          </div>
+        </div>
+
+        <div class="panel grow-panel">
+          <div class="panel-head">
+            <span>Connected tools</span>
+            <span class="panel-hint">You are asked before every send, post, payment or change</span>
+          </div>
+          <div class="scroll-area">
+            <div id="connectionList"></div>
+            <form id="connectionForm" class="auth-form">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="connectionName">Name</label>
+                  <input id="connectionName" type="text" maxlength="40" placeholder="Email" required />
+                </div>
+                <div class="field">
+                  <label for="connectionUrl">MCP address</label>
+                  <input id="connectionUrl" type="url" placeholder="https://..." autocomplete="off" required />
+                </div>
+              </div>
+              <div class="field">
+                <label for="connectionToken">Access token (only if the tool gives you one)</label>
+                <input id="connectionToken" type="password" autocomplete="off" />
+              </div>
+              <div class="actions-row">
+                <button id="connectionBtn" type="submit" class="btn btn-primary">Connect tool</button>
+                <span id="connectionError" class="error-text" role="alert"></span>
+              </div>
+              <p class="work-note">Works with Antigravity, Claude Code, Gemini, Cursor and Qwen. Connect only tools you trust, and never send a password or token in the chat.</p>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: MCP Health -->
+      <section class="view" id="view-mcp">
+        <header class="view-header">
+          <div>
+            <h1>MCP Health &amp; Auto-Repair</h1>
+            <p>Automatically configures Antigravity, Claude Code, Cursor, Windsurf &amp; more</p>
+          </div>
+          <button id="checkMcpBtn" type="button" class="btn btn-primary btn-sm">Verify &amp; Repair All</button>
+        </header>
+
+        <div id="mcpSummary" class="summary-banner muted">
+          Connect workspace to verify MCP configs and live connections.
+        </div>
+
+        <div class="panel grow-panel">
+          <div class="panel-head">
+            <span>Configs &amp; Live Endpoints</span>
+          </div>
+          <div id="mcpDetails" class="mcp-details scroll-area"></div>
+        </div>
+      </section>
+
+      <!-- View: Activity Log -->
+      <section class="view" id="view-logs">
+        <header class="view-header">
+          <div>
+            <h1>Live Activity Log</h1>
+            <p>Real-time WebSocket pushes, MCP checks, and background CLI wakeups</p>
+          </div>
+          <button id="clearLogsBtn" type="button" class="btn btn-secondary btn-sm">Clear Logs</button>
+        </header>
+
+        <div class="panel grow-panel log-panel">
+          <div id="logList" class="log-list scroll-area"></div>
+        </div>
+      </section>
+
+      <!-- View: Account / Login -->
+      <section class="view" id="view-account">
+        <header class="view-header">
+          <div>
+            <h1>Workspace Account</h1>
+            <p>Sign in with your Dovrixa credentials or connect with a bridge token</p>
+          </div>
+        </header>
+
+        <div id="connectedBanner" class="connected-card" hidden>
+          <div class="connected-left">
+            <div class="connected-avatar" id="connectedAvatar">D</div>
+            <div>
+              <div class="connected-org" id="connectedOrg">Dovrixa Workspace</div>
+              <div class="connected-meta" id="connectedMeta">Connected</div>
+            </div>
+          </div>
+          <button id="disconnectBtn" type="button" class="btn btn-danger-soft">Sign Out</button>
+        </div>
+
+        <label class="switch-row panel-row">
+          <span>Start the bridge when Windows starts</span>
+          <span class="switch">
+            <input type="checkbox" id="autoStartToggle" />
+            <span class="slider"></span>
+          </span>
+        </label>
+
+        <div id="authFormWrap" class="panel auth-panel-box">
+          <div class="auth-tabs" role="tablist">
+            <button type="button" class="auth-tab active" id="tabLogin" data-tab="login">Sign In (Email / Password)</button>
+            <button type="button" class="auth-tab" id="tabToken" data-tab="token">Bridge Token</button>
+          </div>
+
+          <div class="field">
+            <label for="serverUrl">Server URL</label>
+            <input id="serverUrl" type="url" placeholder="https://dovrixa.d-hag.com" />
+          </div>
+
+          <form id="loginPanel" class="auth-form">
+            <div class="form-grid">
+              <div class="field">
+                <label for="loginIdentifier">Email or Phone</label>
+                <input id="loginIdentifier" type="text" placeholder="you@company.com" autocomplete="username" />
+              </div>
+              <div class="field">
+                <label for="loginPassword">Password</label>
+                <input id="loginPassword" type="password" placeholder="Enter your password" autocomplete="current-password" />
+              </div>
+            </div>
+            <div class="actions-row">
+              <button id="loginBtn" type="submit" class="btn btn-primary">Sign In &amp; Connect</button>
+              <span id="loginErrorText" class="error-text"></span>
+            </div>
+          </form>
+
+          <form id="tokenPanel" class="auth-form" hidden>
+            <div class="field">
+              <label for="bridgeToken">Bridge Token (from Settings &rarr; Realtime Bridge)</label>
+              <input id="bridgeToken" type="password" placeholder="dvx_br_..." />
+            </div>
+            <div class="actions-row">
+              <button id="connectBtn" type="submit" class="btn btn-primary">Connect with Token</button>
+              <span id="errorText" class="error-text"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -11,6 +11,7 @@ import { compareMessages, historyPageSize } from '@/lib/chat-history';
 import CameraCapture, { profilePhoto } from './CameraCapture';
 import EmojiPanel from './EmojiPanel';
 import { SupportApp } from '@/lib/native';
+import { FormattedMessage } from '@/components/FormattedMessage';
 import { ArrowLeft, Camera, Copy, Pencil, Check, CheckCheck, Download, FileText, LogOut, MessageCircle, Mic, MoreHorizontal, Paperclip, Send, Settings, SmilePlus, Square, X } from "lucide-react";
 
 type ChatUser = { id: string; displayName: string; email: string; avatarColor: string; avatarUrl?: string | null };
@@ -502,7 +503,7 @@ export default function ChatShell({ currentUser: initialUser, partner: initialPa
     <main className="chat-page">
       <div className="chat-app">
         <aside className="sidebar">
-          <div className="sidebar-top"><span className="brand-mark"><MessageCircle size={19} /></span><div className="sidebar-brand"><strong>Founder DM</strong><span>Hassan & Mansoor only</span></div></div>
+          <div className="sidebar-top"><Image src="/icon.svg" alt="Dovrixa" width={42} height={42} unoptimized /><div className="sidebar-brand"><strong>Founder DM</strong><span>Hassan & Mansoor only</span></div></div>
           <button className="back-to-board" onClick={() => router.push("/chat")}><ArrowLeft size={16} /> Back to boardroom</button>
           <div className="sidebar-label">Private conversation</div>
           <div className="contact-card">
@@ -554,7 +555,7 @@ export default function ChatShell({ currentUser: initialUser, partner: initialPa
                         <div className="voice-message"><Mic size={16} /><audio controls preload="metadata" src={message.content}>Your browser does not support audio.</audio></div>
                       ) : message.kind === "image" || message.kind === "file" ? (
                         <AttachmentMessage kind={message.kind} content={message.content} />
-                      ) : message.content}
+                      ) : <FormattedMessage text={message.content} />}
                       {groupedReactions.length > 0 && (
                         <div className="message-reactions">
                           {groupedReactions.map(([emoji, reactions]) => (

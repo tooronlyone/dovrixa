@@ -1,5 +1,5 @@
 {
-  "name": "orvexa",
+  "name": "dovrixa",
   "version": "1.0.0",
   "private": true,
   "scripts": {
@@ -9,10 +9,18 @@
     "lint": "eslint .",
     "db:init": "tsx scripts/init-db.ts",
     "db:board": "tsx scripts/migrate-board.ts",
+    "db:plans": "tsx scripts/migrate-plans.ts",
+    "db:subscriptions": "tsx scripts/migrate-subscriptions.ts",
+    "db:sessions": "tsx scripts/migrate-sessions.ts",
+    "db:moderation": "tsx scripts/migrate-admin-moderation.ts",
+    "db:otp": "tsx scripts/migrate-otp.ts",
+    "db:ratelimits": "tsx scripts/migrate-rate-limits.ts",
+    "db:alerts": "tsx scripts/migrate-alerts.ts",
+    "db:records": "tsx scripts/migrate-records.ts",
     "dev:vinext": "vite dev --port 3001",
     "build:vinext": "vite build",
     "start:vinext": "vite preview",
-    "deploy:vinext": "vinext-cloudflare deploy --config dist/server/wrangler.json"
+    "deploy:vinext": "npm run build:vinext && wrangler deploy --config dist/server/wrangler.json"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
@@ -26,6 +34,7 @@
     "emoji-regex": "^11.0.0",
     "lucide-react": "^0.468.0",
     "next": "^16.4.6",
+    "nodemailer": "^10.6.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-server-dom-webpack": "^19.3.1",
@@ -36,6 +45,7 @@
     "@cloudflare/vite-plugin": "^1.67.0",
     "@playwright/test": "^1.64.1",
     "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.2.1",

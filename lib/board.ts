@@ -28,7 +28,7 @@ export function hashMcpToken(token: string) {
 
 export function mcpServerName(role: string, name: string) {
   const value = `${role}-${name}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-  return value || "orvexa-ai";
+  return value || "dovrixa-ai";
 }
 
 export function createMcpConfig(origin: string, agent: { id: string; role: string; displayName: string }, token: string) {

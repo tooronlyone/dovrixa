@@ -24,3 +24,8 @@ export function organizationSlug(name: string) {
   const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 120) || "workspace";
   return `${base}-${randomBytes(4).toString("hex")}`;
 }
+
+export function generateRandomDvaId(): string {
+  const num = Math.floor(100 + Math.random() * 9900);
+  return `DVA_${num}`;
+}

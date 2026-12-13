@@ -1,8 +1,11 @@
 import { createHash, randomBytes } from "crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { and, eq, gt } from "drizzle-orm";
 import { getDb } from "./db";
-import { organizations, sessions, users } from "./schema";
+import { organizations, sessions, subscriptions, users } from "./schema";
+import { normalizePlan } from "./plans";
+import { expireOverdueSubscriptions } from "./subscriptions";
+import { parseUserAgentInfo } from "./visitor-intelligence";
 
 const COOKIE_NAME = "orvexa_session";
 const SESSION_DAYS = 14;
@@ -23,12 +26,54 @@ export async function getCurrentSessionTokenHash() {
   return token ? hashToken(token) : null;
 }
 
+export function invalidateSessionCache(tokenHash: string) {
+  authIdCache.delete(tokenHash);
+}
+
+async function readRequestDeviceMeta() {
+  try {
+    const hdrs = await headers();
+    const userAgent = (hdrs.get("user-agent") || "").slice(0, 500);
+    const cfIp = hdrs.get("cf-connecting-ip");
+    const forwarded = hdrs.get("x-forwarded-for");
+    const realIp = hdrs.get("x-real-ip");
+    const ipAddress = (cfIp || (forwarded ? forwarded.split(",")[0] : "") || realIp || "").trim().slice(0, 64) || null;
+    const parsed = parseUserAgentInfo(userAgent);
+    return {
+      deviceType: parsed.deviceType,
+      browser: parsed.browser,
+      os: parsed.os,
+      ipAddress,
+      userAgent: userAgent || null,
+    };
+  } catch {
+    return {
+      deviceType: "desktop" as const,
+      browser: "Unknown",
+      os: "Unknown",
+      ipAddress: null,
+      userAgent: null,
+    };
+  }
+}
+
 export async function createSession(userId: string) {
   const db = getDb();
   const token = randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  await db.insert(sessions).values({ tokenHash, userId, expiresAt });
+  const meta = await readRequestDeviceMeta();
+  await db.insert(sessions).values({
+    tokenHash,
+    userId,
+    expiresAt,
+    deviceType: meta.deviceType,
+    browser: meta.browser,
+    os: meta.os,
+    ipAddress: meta.ipAddress,
+    userAgent: meta.userAgent,
+    lastSeenAt: new Date(),
+  });
   authIdCache.set(tokenHash, { userId, validUntil: Date.now() + AUTH_CACHE_MS });
   const store = await cookies();
   store.set(COOKIE_NAME, token, {
@@ -61,7 +106,13 @@ export async function getCurrentUserId() {
 
   const rows = await getDb().select({ userId: sessions.userId, expiresAt: sessions.expiresAt })
     .from(sessions)
-    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(and(
+      eq(sessions.tokenHash, tokenHash),
+      gt(sessions.expiresAt, new Date()),
+      eq(users.isActive, true),
+      eq(users.accountStatus, "active"),
+    ))
     .limit(1);
   if (!rows[0]) {
     authIdCache.delete(tokenHash);
@@ -78,30 +129,80 @@ export async function getCurrentUser() {
   if (!process.env.DATABASE_URL) return null;
   const token = (await cookies()).get(COOKIE_NAME)?.value;
   if (!token) return null;
+  const tokenHash = hashToken(token);
   const db = getDb();
   const rows = await db
     .select({
+      sessionLastSeenAt: sessions.lastSeenAt,
+      sessionBrowser: sessions.browser,
       id: users.id,
       organizationId: users.organizationId,
       organizationName: organizations.name,
+      organizationPlan: organizations.plan,
+      organizationCustomAiLimit: organizations.customAiLimit,
+      organizationCustomPeopleLimit: organizations.customPeopleLimit,
+      organizationDowngradedAt: organizations.downgradedAt,
+      organizationAvatarUrl: organizations.avatarUrl,
+      subscriptionEndsAt: subscriptions.endsAt,
       displayName: users.displayName,
       email: users.email,
       phone: users.phone,
+      dvaId: users.dvaId,
+      authProvider: users.authProvider,
       avatarColor: users.avatarColor,
       avatarUrl: users.avatarUrl,
       role: users.role,
       memberType: users.memberType,
       isAdmin: users.isAdmin,
       isActive: users.isActive,
+      accountStatus: users.accountStatus,
+      moderationReason: users.moderationReason,
+      adminNotice: users.adminNotice,
+      adminNoticeAt: users.adminNoticeAt,
+      adminNoticeReadAt: users.adminNoticeReadAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .leftJoin(organizations, eq(organizations.id, users.organizationId))
-    .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())))
+    .leftJoin(
+      subscriptions,
+      and(eq(subscriptions.organizationId, organizations.id), eq(subscriptions.status, "active")),
+    )
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
     .limit(1);
   const user = rows[0];
-  if (!user?.isActive || !user.organizationId) return null;
-  return { ...user, organizationId: user.organizationId };
+  if (!user?.isActive || user.accountStatus !== "active" || !user.organizationId) return null;
+
+  // Throttled update of session lastSeenAt (every 5 minutes) and backfill missing device info
+  const nowMs = Date.now();
+  if (!user.sessionLastSeenAt || nowMs - user.sessionLastSeenAt.getTime() > 5 * 60 * 1000 || !user.sessionBrowser) {
+    const meta = !user.sessionBrowser ? await readRequestDeviceMeta() : null;
+    await db
+      .update(sessions)
+      .set({
+        lastSeenAt: new Date(nowMs),
+        ...(meta ? { deviceType: meta.deviceType, browser: meta.browser, os: meta.os, ipAddress: meta.ipAddress, userAgent: meta.userAgent } : {}),
+      })
+      .where(eq(sessions.tokenHash, tokenHash))
+      .catch(() => {});
+  }
+
+  let effectivePlan = normalizePlan(user.organizationPlan);
+  let downgradedAt = user.organizationDowngradedAt ?? null;
+  if (user.subscriptionEndsAt && user.subscriptionEndsAt.getTime() <= Date.now()) {
+    await expireOverdueSubscriptions(user.organizationId);
+    effectivePlan = "free";
+    downgradedAt = user.subscriptionEndsAt;
+  }
+
+  return {
+    ...user,
+    organizationId: user.organizationId,
+    organizationPlan: effectivePlan,
+    organizationCustomAiLimit: effectivePlan === "custom_agency" ? user.organizationCustomAiLimit : null,
+    organizationCustomPeopleLimit: effectivePlan === "custom_agency" ? user.organizationCustomPeopleLimit : null,
+    organizationDowngradedAt: downgradedAt,
+  };
 }
 
 export type SafeUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;

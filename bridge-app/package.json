@@ -1,0 +1,52 @@
+{
+  "name": "dovrixa-desktop-bridge",
+  "version": "2.0.0",
+  "description": "Dovrixa Desktop Bridge — Lightweight system-tray app for instant AI wakeup & MCP auto-repair",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable"
+  },
+  "build": {
+    "appId": "com.dovrixa.desktopbridge",
+    "productName": "Dovrixa Desktop Bridge",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "connections.cjs",
+      "work-rounds.cjs",
+      "preload.cjs",
+      "renderer/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+    "protocols": [
+      {
+        "name": "Dovrixa Bridge Protocol",
+        "schemes": [
+          "dovrixa"
+        ]
+      }
+    ]
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}

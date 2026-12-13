@@ -15,9 +15,11 @@ await sql`CREATE TABLE IF NOT EXISTS organizations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name varchar(140) NOT NULL,
   slug varchar(160) NOT NULL UNIQUE,
+  plan varchar(32) NOT NULL DEFAULT 'free',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 )`;
+await sql`ALTER TABLE organizations ADD COLUMN IF NOT EXISTS plan varchar(32) NOT NULL DEFAULT 'free'`;
 
 await sql`CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -68,6 +70,31 @@ await sql`CREATE TABLE IF NOT EXISTS message_reactions (
   created_at timestamptz NOT NULL DEFAULT now()
 )`;
 
+await sql`CREATE TABLE IF NOT EXISTS rate_limits (
+  key VARCHAR(200) PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  reset_at TIMESTAMPTZ NOT NULL
+)`;
+
+await sql`CREATE TABLE IF NOT EXISTS ai_role_playbooks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  role VARCHAR(60) NOT NULL UNIQUE,
+  title VARCHAR(120) NOT NULL,
+  reports_to VARCHAR(60) NOT NULL,
+  direct_reports TEXT NOT NULL DEFAULT '[]',
+  mission TEXT NOT NULL,
+  owns TEXT NOT NULL,
+  strict_never TEXT NOT NULL,
+  sop_steps TEXT NOT NULL,
+  accuracy_checklist TEXT NOT NULL,
+  deliverable_format TEXT NOT NULL,
+  collaboration_matrix TEXT NOT NULL,
+  kpis TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+)`;
+
 await sql`CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS messages_sender_idx ON messages(sender_id)`;
 await sql`CREATE INDEX IF NOT EXISTS messages_receiver_idx ON messages(receiver_id)`;
@@ -75,7 +102,7 @@ await sql`CREATE INDEX IF NOT EXISTS messages_created_idx ON messages(created_at
 await sql`CREATE UNIQUE INDEX IF NOT EXISTS message_reactions_user_message_idx ON message_reactions(message_id, user_id)`;
 await sql`CREATE INDEX IF NOT EXISTS message_reactions_message_idx ON message_reactions(message_id)`;
 
-  console.log("Orvexa account database is ready. Create the first organization from the public signup page.");
+  console.log("Dovrixa account database is ready. Create the first organization from the public signup page.");
 }
 
 main().catch((error) => {

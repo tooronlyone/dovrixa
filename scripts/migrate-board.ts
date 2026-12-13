@@ -8,6 +8,7 @@ const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL is missing.");
 const sql = neon(connectionString);
 
+await sql`ALTER TABLE organizations ADD COLUMN IF NOT EXISTS plan varchar(32) NOT NULL DEFAULT 'free'`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS role varchar(40) NOT NULL DEFAULT 'Member'`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS member_type varchar(20) NOT NULL DEFAULT 'person'`;
 await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin boolean NOT NULL DEFAULT false`;
@@ -84,5 +85,5 @@ await sql`CREATE TABLE IF NOT EXISTS ai_peer_messages (
 await sql`CREATE INDEX IF NOT EXISTS ai_peer_messages_conversation_idx ON ai_peer_messages(sender_ai_id,receiver_ai_id,created_at,id)`;
 await sql`CREATE INDEX IF NOT EXISTS ai_peer_messages_receiver_unread_idx ON ai_peer_messages(receiver_ai_id,read_at)`;
 
-console.log("Orvexa organization board schema is ready. Owners can now create their own people and custom AI roles.");
+console.log("Dovrixa organization board schema is ready. Owners can now create their own people and custom AI roles.");
 

@@ -1,0 +1,53 @@
+/* Injected into the embedded Dovrixa chat only (the website itself is unchanged).
+   The bridge window already shows the brand, and has less room than a browser tab. */
+.board-logo > img { display: none !important; }
+.board-logo { min-height: 60px !important; padding: 0 10px !important; align-content: center; }
+.board-logo > small { color: #18202b !important; font-size: 17px !important; font-weight: 800; letter-spacing: -0.01em; }
+.board-rail { padding: 0 12px 12px !important; }
+.rail-nav { padding: 12px 0 !important; gap: 3px !important; }
+.rail-nav button { min-height: 42px !important; }
+.rail-nav button span { font-weight: 600 !important; }
+.rail-nav button b, .rail-nav button i { font-style: normal; font-weight: 700; }
+.rail-callout { display: none !important; }
+.rail-profile { margin-top: auto; }
+
+/* Header: one row, only the main action (Requests is already in the left menu). */
+.board-header { min-height: 60px !important; padding: 0 20px !important; }
+.header-requests-button, .header-founders { display: none !important; }
+.header-icon { width: 36px !important; height: 36px !important; }
+.header-title h1 { font-size: 16px !important; }
+.board-chat { grid-template-rows: 60px minmax(0, 1fr) auto !important; }
+.board-chat.directory-mode { grid-template-rows: 60px minmax(0, 1fr) !important; }
+.board-chat.inspector-mode { grid-template-rows: minmax(0, 1fr) !important; }
+
+@media (min-width: 1021px) {
+  .board-app.full-subpage { grid-template-columns: 220px minmax(0, 1fr) !important; }
+  .wa-directory { grid-template-columns: 300px minmax(0, 1fr) !important; }
+}
+@media (min-width: 1181px) {
+  .board-app:not(.full-subpage) { grid-template-columns: 220px minmax(0, 1fr) 290px !important; }
+}
+
+/* Contact list */
+.wa-contacts-header { padding: 14px 16px 8px !important; }
+.wa-contacts-header p { display: none; }
+.wa-contact-row { padding: 8px 10px !important; margin-bottom: 1px !important; }
+.wa-contact-row .wa-mini-tag.mcp { display: none; }
+.wa-contacts-scroll, .wa-chat-feed, .board-feed { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+
+/* Role label next to the name in a private chat: a small pill, as in the group chat. */
+.wa-chat-name-row .ai-role, .wa-chat-name-row .person-role {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1.4;
+}
+.wa-chat-header { padding: 9px 20px !important; }
+
+.add-member-button { min-height: 36px !important; height: 36px !important; padding: 0 14px !important; }
+.add-member-button span { font-size: 13px; font-weight: 600; }
+.rail-profile-settings { display: none; }
+
+/* Long names shorten instead of pushing the MCP button out of the list. */
+.member-cards { grid-template-columns: minmax(0, 1fr) !important; }
+.member-card { min-width: 0 !important; max-width: 100% !important; }
+.member-copy { min-width: 0 !important; flex: 1 1 0 !important; overflow: hidden; }
+.member-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -11,7 +11,6 @@ export const dynamic = "force-dynamic";
 export default async function AiPrivateChatPage({ params }: { params: Promise<{ agentId: string }> }) {
   const currentUser = await getCurrentUser();
   if (!currentUser) redirect("/login");
-  if (!currentUser.isAdmin) redirect("/chat");
   const { agentId } = await params;
   const rows = await getDb().select({
     id: aiAgents.id,

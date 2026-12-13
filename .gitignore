@@ -17,3 +17,5 @@ android/local.properties
 android/keystore.properties
 android/keystore/
 *.jks
+# Proprietary server-side AI role playbooks (stored in PostgreSQL only, never committed to Git)
+scripts/seed-role-playbooks.ts
