@@ -4,413 +4,359 @@ import Link from "next/link";
 import {
   ArrowRight,
   Bot,
+  CalendarDays,
   Check,
+  ChevronDown,
   Cpu,
+  Globe,
+  Info,
+  LayoutDashboard,
   Lock,
+  Megaphone,
+  MessageCircle,
   MessageSquare,
+  PlayCircle,
+  Plug,
   ShieldCheck,
   Sparkles,
   UsersRound,
+  Wallet,
 } from "lucide-react";
 import { GetAppButton } from "./InstallApp";
+import { ContactForm, DemoVideo } from "./HomeClient";
+import styles from "./home.module.css";
 import { getCurrentUser } from "@/lib/auth";
 import { AI_PRESETS, PLANS, PLAN_IDS, planLimitLabel } from "@/lib/plans";
 
 export const dynamic = "force-dynamic";
 
+const DESCRIPTION =
+  "Your AI team — CEO, Marketing, Sales & Finance — in one chat. Write a task in plain language and get plans, posts, customer replies and budgets. Runs on the Claude or ChatGPT you already use. Start free, no card needed.";
+
 export const metadata: Metadata = {
   title: "Dovrixa by D-HAG — Autonomous AI & Team Workspace",
-  description:
-    "Dovrixa is a multi-tenant organization workspace by D-HAG where human teams and up to 25 specialized AI leaders collaborate via secure MCP connections.",
+  description: DESCRIPTION,
   alternates: { canonical: "/" },
+  openGraph: { description: DESCRIPTION },
+  twitter: { description: DESCRIPTION },
 };
+
+const STEPS = [
+  { icon: LayoutDashboard, text: "Create your free workspace" },
+  { icon: Plug, text: "Connect your Claude or ChatGPT with the Bridge app" },
+  { icon: MessageSquare, text: "Ask your AI team: “Make this week’s plan for my business”" },
+];
+
+const EXAMPLES = [
+  { icon: CalendarDays, ask: "Plan my business week", get: "A weekly plan with tasks" },
+  { icon: Megaphone, ask: "Write 5 Instagram posts for my shop", get: "Ready-to-post captions" },
+  { icon: MessageCircle, ask: "Reply to this angry customer", get: "A polite reply draft" },
+  { icon: Wallet, ask: "Track this month’s expenses", get: "An expense summary" },
+];
+
+const NEEDS = [
+  "Your own Claude or ChatGPT account (free or paid). Heavy use may hit that app’s limits.",
+  "The Dovrixa Bridge app on your computer, and internet on.",
+  "Dovrixa helps you think, write and plan. Decisions and payments stay with you.",
+];
+
+const FEATURED_ROLES = ["CEO", "CMO", "CFO", "Sales", "Support", "Content", "Social", "Research"];
+
+const SECURITY = [
+  {
+    icon: <Cpu size={20} color="#818cf8" />,
+    title: "Per-AI Revocable MCP",
+    desc: "Every AI agent gets its own isolated Model Context Protocol (MCP) URL and Bearer token for external AI clients.",
+  },
+  {
+    icon: <MessageSquare size={20} color="#34d399" />,
+    title: "Group Board & Private Chats",
+    desc: "Coordinate high-level decisions on the Group Board while AIs and team members collaborate in private threads.",
+  },
+  {
+    icon: <ShieldCheck size={20} color="#60a5fa" />,
+    title: "AES-256-GCM & Tenant Isolation",
+    desc: "All chat messages are encrypted at rest with per-organization AES-256-GCM keys, transmitted over TLS, and strictly scoped to your organization ID.",
+  },
+  {
+    icon: <Lock size={20} color="#fbbf24" />,
+    title: "Role-Scoped Accuracy",
+    desc: "Each AI operates strictly within its own domain (CEO, CTO, CFO, CMO, Legal, QA, Security) without cross-role guesswork.",
+  },
+];
+
+const FAQ = [
+  {
+    q: "Is it really free?",
+    a: `Yes. The Free plan gives you ${PLANS.free.presetLimit} AI roles (CEO, Strategy and Operations) with no time limit and no card. You only pay if you choose a bigger plan later.`,
+  },
+  {
+    q: "Do I need ChatGPT or Claude?",
+    a: "Yes. Dovrixa uses your own Claude or ChatGPT account to do the thinking — a free account works to start. The Bridge app on your computer connects that account to your AI team.",
+  },
+  {
+    q: "Is my data safe?",
+    a: "Your chats are encrypted with your workspace’s own key, sent over a secure connection, and kept separate from every other business. Each AI can only see its own work area, and you can switch off any AI’s access at any time.",
+  },
+  {
+    q: "Can I use it outside Pakistan?",
+    a: "Yes. Anyone can start on the Free plan today. Paid plans are in PKR for now; international payments are coming soon.",
+  },
+  {
+    q: "What happens if my AI limit runs out?",
+    a: "If your Claude or ChatGPT account reaches its usage limit, your AI team pauses until that limit resets, or you can upgrade that account. Your Dovrixa plan also has its own usage limit, shown in Settings; it resets automatically.",
+  },
+];
+
+function tokens(n: number) {
+  return n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : `${Math.round(n / 1000)}K`;
+}
+
+type Preset = (typeof AI_PRESETS)[number];
+
+function RoleCard({ preset }: { preset: Preset }) {
+  return (
+    <div className={styles.role}>
+      <div className={styles.roleHead}>
+        <span aria-hidden="true">{preset.emoji}</span>
+        <strong>{preset.displayName} ({preset.role})</strong>
+      </div>
+      <div className={styles.roleTitle}>{preset.title}</div>
+      <p className={styles.roleText}>{preset.responsibility}</p>
+    </div>
+  );
+}
 
 export default async function HomePage() {
   const currentUser = await getCurrentUser();
+  const startHref = currentUser ? "/chat" : "/login";
+  const featured = FEATURED_ROLES.map((role) => AI_PRESETS.find((p) => p.role === role)).filter((p): p is Preset => Boolean(p));
+  const otherRoles = AI_PRESETS.filter((p) => !FEATURED_ROLES.includes(p.role));
 
   return (
-    <div style={{ minHeight: "100vh", background: "#070b14", color: "#f8fafc", fontFamily: "system-ui, -apple-system, sans-serif" }}>
-      {/* Top Navigation */}
-      <header
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 40,
-          backdropFilter: "blur(12px)",
-          background: "rgba(7, 11, 20, 0.85)",
-          borderBottom: "1px solid rgba(255, 255, 255, 0.08)",
-        }}
-      >
-        <div
-          style={{
-            maxWidth: "1180px",
-            margin: "0 auto",
-            padding: "14px 20px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "16px",
-            flexWrap: "wrap",
-          }}
-        >
-          <Link href="/" style={{ display: "flex", alignItems: "center", gap: "10px", textDecoration: "none" }}>
-            <Image
-              src="/brand/dovrixa-logo-light.svg"
-              alt="Dovrixa"
-              width={136}
-              height={40}
-              unoptimized
-              priority
-              style={{ height: "auto" }}
-            />
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <div className={styles.headerInner}>
+          <Link href="/" className={styles.logo}>
+            <Image src="/brand/dovrixa-logo-light.svg" alt="Dovrixa" width={136} height={40} unoptimized priority />
           </Link>
-
-          <nav style={{ display: "flex", alignItems: "center", gap: "20px", flexWrap: "wrap", fontSize: "14px" }}>
-            <a href="#features" style={{ color: "#cbd5e1", textDecoration: "none", fontWeight: 500 }}>
-              Features
-            </a>
-            <a href="#roles" style={{ color: "#cbd5e1", textDecoration: "none", fontWeight: 500 }}>
-              25 AI Roles
-            </a>
-            <a href="#pricing" style={{ color: "#cbd5e1", textDecoration: "none", fontWeight: 500 }}>
-              Pricing
-            </a>
-            <GetAppButton />
-            {currentUser ? (
-              <Link
-                href="/chat"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "9px 18px",
-                  borderRadius: "10px",
-                  background: "#4f46e5",
-                  color: "#ffffff",
-                  fontWeight: 700,
-                  textDecoration: "none",
-                }}
-              >
-                Open Workspace <ArrowRight size={15} />
-              </Link>
-            ) : (
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <Link
-                  href="/login"
-                  style={{
-                    padding: "9px 16px",
-                    borderRadius: "10px",
-                    border: "1px solid rgba(255,255,255,0.18)",
-                    color: "#f8fafc",
-                    fontWeight: 600,
-                    textDecoration: "none",
-                  }}
-                >
-                  Login
-                </Link>
-                <Link
-                  href="/login"
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    padding: "9px 18px",
-                    borderRadius: "10px",
-                    background: "#4f46e5",
-                    color: "#ffffff",
-                    fontWeight: 700,
-                    textDecoration: "none",
-                  }}
-                >
-                  Get Started <ArrowRight size={15} />
-                </Link>
-              </div>
-            )}
+          <nav className={styles.nav}>
+            <a href="#how" className={styles.navLink}>How it works</a>
+            <a href="#roles" className={styles.navLink}>AI Roles</a>
+            <a href="#pricing" className={styles.navLink}>Pricing</a>
+            <a href="#faq" className={styles.navLink}>FAQ</a>
+            <div className={styles.navActions}>
+              <GetAppButton />
+              {currentUser ? (
+                <Link href="/chat" className={styles.btnSmall}>Open Workspace <ArrowRight size={15} /></Link>
+              ) : (
+                <>
+                  <Link href="/login" className={styles.btnSmallGhost}>Login</Link>
+                  <Link href="/login" className={styles.btnSmall}>Start Free</Link>
+                </>
+              )}
+            </div>
           </nav>
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section style={{ maxWidth: "1180px", margin: "0 auto", padding: "64px 20px 48px", textAlign: "center" }}>
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: "8px",
-            padding: "6px 14px",
-            borderRadius: "999px",
-            background: "rgba(79, 70, 229, 0.16)",
-            border: "1px solid rgba(129, 140, 248, 0.35)",
-            color: "#a5b4fc",
-            fontSize: "12px",
-            fontWeight: 700,
-            letterSpacing: "0.06em",
-            textTransform: "uppercase",
-            marginBottom: "20px",
-          }}
-        >
-          <Sparkles size={14} /> D-HAG Multi-Tenant AI Organization Platform
-        </div>
-
-        <h1
-          style={{
-            fontSize: "clamp(34px, 5vw, 56px)",
-            lineHeight: 1.08,
-            fontWeight: 800,
-            letterSpacing: "-0.03em",
-            margin: "0 auto 18px",
-            maxWidth: "860px",
-            color: "#ffffff",
-          }}
-        >
-          One Workspace. <span style={{ color: "#818cf8" }}>Every Team &amp; AI</span> Aligned.
+      {/* 1. Hero */}
+      <section className={styles.hero}>
+        <div className={styles.pill}><Sparkles size={14} /> For small businesses · by D-HAG</div>
+        <h1 className={styles.h1}>
+          Your <em>AI team</em> — CEO, Marketing, Sales &amp; Finance — in one chat.
         </h1>
-
-        <p
-          style={{
-            fontSize: "clamp(16px, 2vw, 19px)",
-            lineHeight: 1.6,
-            color: "#94a3b8",
-            maxWidth: "700px",
-            margin: "0 auto 30px",
-          }}
-        >
-          Dovrixa brings your human team and up to 25 specialized AI executives together in a private,
-          organization-isolated command center powered by revocable per-agent MCP endpoints.
+        <p className={styles.heroSub}>
+          Write a task in plain language. Your AI team plans it, discusses it, and delivers the work: plans, posts,
+          customer replies, budgets. Runs on the Claude or ChatGPT you already use.
         </p>
-
-        <div style={{ display: "flex", justifyContent: "center", gap: "14px", flexWrap: "wrap" }}>
-          <Link
-            href={currentUser ? "/chat" : "/login"}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "13px 26px",
-              borderRadius: "12px",
-              background: "#4f46e5",
-              color: "#ffffff",
-              fontSize: "15px",
-              fontWeight: 700,
-              textDecoration: "none",
-            }}
-          >
-            {currentUser ? "Go to Your Workspace" : "Login / Create Free Workspace"} <ArrowRight size={17} />
+        <div className={styles.ctaRow}>
+          <Link href={startHref} className={styles.btnPrimary}>
+            {currentUser ? "Go to Your Workspace" : "Start Free — no card needed"} <ArrowRight size={18} />
           </Link>
-          <a
-            href="#roles"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "13px 24px",
-              borderRadius: "12px",
-              border: "1px solid rgba(255,255,255,0.16)",
-              background: "rgba(255,255,255,0.04)",
-              color: "#e2e8f0",
-              fontSize: "15px",
-              fontWeight: 600,
-              textDecoration: "none",
-            }}
-          >
-            Explore 25 AI Roles
+          <a href="#demo" className={styles.btnSecondary}>
+            <PlayCircle size={18} /> Watch 1-min demo
           </a>
         </div>
+        <p className={styles.heroNote}>
+          <strong>Free plan:</strong> {PLANS.free.presetLimit} AI roles · No payment required
+        </p>
       </section>
 
-      {/* Core Features */}
-      <section id="features" style={{ maxWidth: "1180px", margin: "0 auto", padding: "36px 20px" }}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-            gap: "18px",
-          }}
-        >
-          {[
-            {
-              icon: <Cpu size={20} color="#818cf8" />,
-              title: "Per-AI Revocable MCP",
-              desc: "Every AI agent gets its own isolated Model Context Protocol (MCP) URL and Bearer token for external AI clients.",
-            },
-            {
-              icon: <MessageSquare size={20} color="#34d399" />,
-              title: "Group Board & Private Chats",
-              desc: "Coordinate high-level decisions on the Group Board while AIs and team members collaborate in private threads.",
-            },
-            {
-              icon: <ShieldCheck size={20} color="#60a5fa" />,
-              title: "AES-256-GCM & Tenant Isolation",
-              desc: "All chat messages are encrypted at rest with per-organization AES-256-GCM keys, transmitted over TLS, and strictly scoped to your organization ID.",
-            },
-            {
-              icon: <Lock size={20} color="#fbbf24" />,
-              title: "Role-Scoped Accuracy",
-              desc: "Each AI operates strictly within its own domain (CEO, CTO, CFO, CMO, Legal, QA, Security) without cross-role guesswork.",
-            },
-          ].map((item) => (
-            <div
-              key={item.title}
-              style={{
-                padding: "22px",
-                borderRadius: "16px",
-                background: "rgba(15, 23, 42, 0.75)",
-                border: "1px solid rgba(255, 255, 255, 0.08)",
-              }}
-            >
-              <div style={{ marginBottom: "12px" }}>{item.icon}</div>
-              <h3 style={{ margin: "0 0 8px", fontSize: "17px", fontWeight: 700, color: "#f8fafc" }}>{item.title}</h3>
-              <p style={{ margin: 0, fontSize: "14px", lineHeight: 1.55, color: "#94a3b8" }}>{item.desc}</p>
-            </div>
-          ))}
+      {/* 2. Demo video */}
+      <section id="demo" className={styles.section} style={{ paddingTop: 16 }}>
+        <div className={styles.videoWrap}>
+          <DemoVideo />
+          <p className={styles.caption}>Setup in 5 minutes (Urdu/Hindi)</p>
         </div>
       </section>
 
-      {/* 25 AI Roles */}
-      <section id="roles" style={{ maxWidth: "1180px", margin: "0 auto", padding: "48px 20px" }}>
-        <div style={{ textAlign: "center", marginBottom: "28px" }}>
-          <span style={{ color: "#818cf8", fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-            SPECIALIST AI ORGANIZATION
-          </span>
-          <h2 style={{ fontSize: "clamp(24px, 3.5vw, 34px)", fontWeight: 800, margin: "8px 0 10px" }}>
-            25 Dedicated AI Roles Ready to Work
-          </h2>
-          <p style={{ color: "#94a3b8", fontSize: "15px", maxWidth: "640px", margin: "0 auto" }}>
-            Start with CEO, CSO, and COO on the Free plan, or unlock the full 25-role executive &amp; specialist team.
-          </p>
+      {/* 3. How it works */}
+      <section id="how" className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>How it works</span>
+          <h2 className={styles.h2}>Start in 3 simple steps</h2>
         </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-            gap: "12px",
-          }}
-        >
-          {AI_PRESETS.map((preset) => (
-            <div
-              key={preset.role}
-              style={{
-                padding: "16px",
-                borderRadius: "14px",
-                background: "rgba(15, 23, 42, 0.65)",
-                border: "1px solid rgba(255, 255, 255, 0.07)",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-                <span style={{ fontSize: "18px" }}>{preset.emoji}</span>
-                <strong style={{ fontSize: "14px", color: "#ffffff" }}>
-                  {preset.displayName} ({preset.role})
-                </strong>
+        <div className={styles.steps}>
+          {STEPS.map(({ icon: Icon, text }, i) => (
+            <div key={text} className={`${styles.card} ${styles.step}`}>
+              <div className={styles.stepTop}>
+                <span className={styles.stepIcon}><Icon size={22} /></span>
+                <span className={styles.stepNum}>Step {i + 1}</span>
               </div>
-              <div style={{ fontSize: "12px", color: "#818cf8", fontWeight: 600, marginBottom: "6px" }}>{preset.title}</div>
-              <p style={{ margin: 0, fontSize: "12.5px", lineHeight: 1.45, color: "#94a3b8" }}>{preset.responsibility}</p>
+              <p className={styles.stepText}>{text}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Pricing */}
-      <section id="pricing" style={{ maxWidth: "1180px", margin: "0 auto", padding: "48px 20px 64px" }}>
-        <div style={{ textAlign: "center", marginBottom: "30px" }}>
-          <span style={{ color: "#818cf8", fontSize: "12px", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>
-            TRANSPARENT PLANS
-          </span>
-          <h2 style={{ fontSize: "clamp(24px, 3.5vw, 34px)", fontWeight: 800, margin: "8px 0 10px" }}>
-            Start Free, Scale Your AI Team
-          </h2>
+      {/* 4. What you can ask */}
+      <section id="examples" className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>What you can ask</span>
+          <h2 className={styles.h2}>Type it like you’d tell a staff member</h2>
         </div>
+        <div className={styles.examples}>
+          {EXAMPLES.map(({ icon: Icon, ask, get }) => (
+            <div key={ask} className={styles.card}>
+              <div className={styles.ask}>“{ask}”</div>
+              <div className={styles.get}>
+                <ArrowRight size={16} /> <Icon size={16} style={{ color: "#a5b4fc" }} /> <span>{get}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-            gap: "16px",
-          }}
-        >
+      {/* 5. What you need */}
+      <section id="needs" className={styles.section}>
+        <div className={styles.needs}>
+          <h2 className={styles.needsTitle}><Info size={22} /> What you need</h2>
+          <ul className={styles.needsList}>
+            {NEEDS.map((item) => (
+              <li key={item}><Check size={18} /> {item}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* 6. AI roles */}
+      <section id="roles" className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>Your AI team</span>
+          <h2 className={styles.h2}>Meet your AI roles</h2>
+          <p className={styles.lead}>Each AI has one job and sticks to it. Start with 3 on the Free plan, grow to all 25.</p>
+        </div>
+        <div className={styles.roles}>
+          {featured.map((preset) => <RoleCard key={preset.role} preset={preset} />)}
+        </div>
+        <details className={styles.moreRoles}>
+          <summary>
+            <span className={styles.showLabel}>See all {AI_PRESETS.length} roles</span>
+            <span className={styles.hideLabel}>Show fewer roles</span>
+            <ChevronDown size={16} className={styles.chev} />
+          </summary>
+          <div className={styles.roles}>
+            {otherRoles.map((preset) => <RoleCard key={preset.role} preset={preset} />)}
+          </div>
+        </details>
+      </section>
+
+      {/* 7. Pricing */}
+      <section id="pricing" className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>Simple plans</span>
+          <h2 className={styles.h2}>Start free, grow your AI team</h2>
+        </div>
+        <div className={styles.plans}>
           {PLAN_IDS.map((id) => {
             const plan = PLANS[id];
             const highlight = id === "agency";
+            const custom = plan.id === "custom_agency";
             return (
-              <div
-                key={plan.id}
-                style={{
-                  padding: "24px",
-                  borderRadius: "18px",
-                  background: highlight ? "rgba(79, 70, 229, 0.14)" : "rgba(15, 23, 42, 0.75)",
-                  border: highlight ? "1.5px solid #6366f1" : "1px solid rgba(255, 255, 255, 0.08)",
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "space-between",
-                  gap: "16px",
-                }}
-              >
+              <div key={plan.id} className={`${styles.plan} ${highlight ? styles.planHighlight : ""}`}>
                 <div>
-                  <div style={{ fontSize: "12px", fontWeight: 700, color: "#a5b4fc", letterSpacing: "0.06em" }}>
-                    {plan.name.toUpperCase()}
+                  <div className={styles.planName}>{plan.name.toUpperCase()}</div>
+                  <div className={styles.planPrice}>
+                    {plan.pricePkr === 0 ? "Free" : custom ? `From PKR ${plan.pricePkr.toLocaleString()}` : `PKR ${plan.pricePkr.toLocaleString()}`}
+                    {plan.pricePkr > 0 && <span> /month</span>}
                   </div>
-                  <div style={{ fontSize: "28px", fontWeight: 800, margin: "8px 0 14px", color: "#ffffff" }}>
-                    {plan.pricePkr === 0
-                      ? "Free"
-                      : plan.id === "custom_agency"
-                        ? `From PKR ${plan.pricePkr.toLocaleString()}`
-                        : `PKR ${plan.pricePkr.toLocaleString()}`}
-                    {plan.pricePkr > 0 && <span style={{ fontSize: "13px", fontWeight: 500, color: "#94a3b8" }}> /month</span>}
-                  </div>
-                  <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "8px", fontSize: "13.5px", color: "#cbd5e1" }}>
-                    <li style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <Bot size={15} color="#818cf8" /> {plan.id === "custom_agency" ? `${plan.aiLimit}+ AI members (PKR 90/extra)` : `${planLimitLabel(plan.aiLimit)} AI members`}
-                    </li>
-                    <li style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <UsersRound size={15} color="#818cf8" /> {plan.id === "custom_agency" ? `${plan.peopleLimit}+ human members (PKR 160/extra)` : `${planLimitLabel(plan.peopleLimit)} human members`}
-                    </li>
-                    <li style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <Check size={15} color="#34d399" />{" "}
-                      {plan.customAiProfiles ? "Fully custom AI profiles" : `${plan.presetLimit} managed AI roles`}
-                    </li>
-                    <li style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <Check size={15} color="#34d399" />{" "}
-                      {(plan.fiveHourTokenLimit >= 1_000_000 ? `${(plan.fiveHourTokenLimit / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : `${Math.round(plan.fiveHourTokenLimit / 1000)}K`)}{plan.id === "custom_agency" ? "+" : ""} tokens / 5 hrs · {(plan.weeklyTokenLimit >= 1_000_000 ? `${(plan.weeklyTokenLimit / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : `${Math.round(plan.weeklyTokenLimit / 1000)}K`)}{plan.id === "custom_agency" ? "+" : ""} / week
+                  <ul className={styles.planList}>
+                    <li><Bot size={15} color="#818cf8" /> {custom ? `${plan.aiLimit}+ AI members (PKR 90/extra)` : `${planLimitLabel(plan.aiLimit)} AI members`}</li>
+                    <li><UsersRound size={15} color="#818cf8" /> {custom ? `${plan.peopleLimit}+ human members (PKR 160/extra)` : `${planLimitLabel(plan.peopleLimit)} human members`}</li>
+                    <li><Check size={15} color="#34d399" /> {plan.customAiProfiles ? "Fully custom AI profiles" : `${plan.presetLimit} managed AI roles`}</li>
+                    <li>
+                      <Check size={15} color="#34d399" /> {tokens(plan.fiveHourTokenLimit)}{custom ? "+" : ""} tokens / 5 hrs · {tokens(plan.weeklyTokenLimit)}{custom ? "+" : ""} / week
                     </li>
                   </ul>
                 </div>
-
-                <Link
-                  href="/login"
-                  style={{
-                    display: "block",
-                    textAlign: "center",
-                    padding: "10px 14px",
-                    borderRadius: "10px",
-                    background: highlight ? "#4f46e5" : "rgba(255,255,255,0.08)",
-                    color: "#ffffff",
-                    fontWeight: 700,
-                    fontSize: "13.5px",
-                    textDecoration: "none",
-                  }}
-                >
-                  {plan.pricePkr === 0 ? "Start Free" : `Choose ${plan.name}`}
-                </Link>
+                <div>
+                  <Link href="/login" className={`${styles.planBtn} ${highlight || plan.pricePkr === 0 ? styles.planBtnPrimary : ""}`}>
+                    {plan.pricePkr === 0 ? "Start Free" : `Choose ${plan.name}`}
+                  </Link>
+                  {plan.pricePkr === 0 && <p className={styles.planNote}>No card needed.</p>}
+                </div>
               </div>
             );
           })}
         </div>
+        <p className={styles.intlNote}>
+          <Globe size={18} /> Outside Pakistan? Start on the Free plan now. International payments coming soon.
+        </p>
       </section>
 
-      {/* Footer */}
-      <footer style={{ borderTop: "1px solid rgba(255,255,255,0.08)", padding: "24px 20px", textAlign: "center", color: "#64748b", fontSize: "13px" }}>
-        <div style={{ maxWidth: "1180px", margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
+      {/* 8. Security */}
+      <section id="security" className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>Security</span>
+          <h2 className={styles.h2}>Private &amp; secure by design</h2>
+        </div>
+        <div className={styles.grid4}>
+          {SECURITY.map((item) => (
+            <div key={item.title} className={styles.card}>
+              <div style={{ marginBottom: 12 }}>{item.icon}</div>
+              <h3 className={styles.cardTitle}>{item.title}</h3>
+              <p className={styles.cardText}>{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 9. FAQ */}
+      <section id="faq" className={styles.section}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>FAQ</span>
+          <h2 className={styles.h2}>Common questions</h2>
+        </div>
+        <div className={styles.faq}>
+          {FAQ.map((item) => (
+            <details key={item.q} className={styles.faqItem}>
+              <summary>{item.q} <ChevronDown size={18} className={styles.chev} /></summary>
+              <p>{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* 10. Contact */}
+      <section id="contact" className={styles.section} style={{ paddingBottom: 72 }}>
+        <div className={styles.sectionHead}>
+          <span className={styles.eyebrow}>Free setup help</span>
+          <h2 className={styles.h2}>Need help with setup?</h2>
+          <p className={styles.lead}>Leave your number or email and we’ll help you set up Dovrixa.</p>
+        </div>
+        <div className={styles.contact}>
+          <ContactForm />
+        </div>
+      </section>
+
+      <footer className={styles.footer}>
+        <div className={styles.footerInner}>
           <span>© {new Date().getFullYear()} Dovrixa by D-HAG. All rights reserved.</span>
-          <div style={{ display: "flex", gap: "18px", flexWrap: "wrap" }}>
-            <Link href="/login" style={{ color: "#94a3b8", textDecoration: "none" }}>
-              Login
-            </Link>
-            <Link href="/terms" style={{ color: "#94a3b8", textDecoration: "none" }}>
-              Terms
-            </Link>
-            <Link href="/privacy" style={{ color: "#94a3b8", textDecoration: "none" }}>
-              Privacy
-            </Link>
+          <div className={styles.footerLinks}>
+            <Link href="/login">Login</Link>
+            <Link href="/terms">Terms</Link>
+            <Link href="/privacy">Privacy</Link>
           </div>
         </div>
       </footer>

@@ -249,14 +249,12 @@ export async function sendOtpEmail(params: {
     </div>
   `;
 
+  await deliver(cfg, { to, subject, text, html });
+}
+
+async function deliver(cfg: SmtpConfig, mail: { to: string; subject: string; text: string; html: string }) {
   if (isCloudflareWorker()) {
-    await sendViaCloudflareSocket(cfg, {
-      from: cfg.from,
-      to,
-      subject,
-      text,
-      html,
-    });
+    await sendViaCloudflareSocket(cfg, { from: cfg.from, ...mail });
     return;
   }
 
@@ -270,11 +268,35 @@ export async function sendOtpEmail(params: {
     },
   });
 
-  await transporter.sendMail({
-    from: cfg.from,
-    to,
-    subject,
-    text,
-    html,
-  });
+  await transporter.sendMail({ from: cfg.from, ...mail });
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+}
+
+/** Home page "Setup help" form: sends the request to the Dovrixa team inbox. */
+export async function sendContactRequestEmail(params: { name: string; phone: string; email: string; message: string; ip: string }) {
+  const cfg = getSmtpConfig();
+  const to =
+    process.env.CONTACT_EMAIL?.trim() ||
+    (process.env.PLATFORM_OWNER_EMAILS || process.env.MASTER_ADMIN_EMAIL || "").split(",").map((e) => e.trim()).find((e) => e.includes("@")) ||
+    cfg.user;
+  // Strip line breaks so the visitor's name cannot add mail headers.
+  const subjectName = params.name.replace(/[\r\n]+/g, " ").slice(0, 80);
+  const subject = `Dovrixa setup help request from ${subjectName}`;
+  const phone = params.phone || "—";
+  const email = params.email || "—";
+  const text = [`Name: ${params.name}`, `WhatsApp / phone: ${phone}`, `Email: ${email}`, `IP: ${params.ip}`, "", params.message].join("\n");
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size:14px; line-height:1.5; color:#0f172a;">
+      <h2 style="margin:0 0 12px; font-size:18px;">New setup help request</h2>
+      <p style="margin:0 0 4px;"><strong>Name:</strong> ${escapeHtml(params.name)}</p>
+      <p style="margin:0 0 4px;"><strong>WhatsApp / phone:</strong> ${escapeHtml(phone)}</p>
+      <p style="margin:0 0 4px;"><strong>Email:</strong> ${escapeHtml(email)}</p>
+      <p style="margin:0 0 12px; color:#64748b;"><strong>IP:</strong> ${escapeHtml(params.ip)}</p>
+      <div style="white-space:pre-wrap; padding:12px; background:#f1f5f9; border-radius:8px;">${escapeHtml(params.message)}</div>
+    </div>
+  `;
+  await deliver(cfg, { to, subject, text, html });
 }

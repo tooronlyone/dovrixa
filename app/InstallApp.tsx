@@ -15,7 +15,23 @@ const READY_EVENT = "dovrixa-install-ready"; // fired by the inline script in la
 const OPEN_EVENT = "dovrixa-install-open";
 const DISMISS_KEY = "dovrixa_install_dismissed_at";
 const DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
-const POPUP_DELAY_MS = 4_000;
+const VISITS_KEY = "dovrixa_visits";
+const VISIT_COUNTED_KEY = "dovrixa_visit_counted";
+const FIRST_VISIT_DELAY_MS = 30_000;
+const RETURN_VISIT_DELAY_MS = 4_000;
+
+/** Counts this browser's visits (one per tab session) and returns the total, including this one. */
+function countVisit(): number {
+  try {
+    const stored = Number(localStorage.getItem(VISITS_KEY) || 0);
+    if (sessionStorage.getItem(VISIT_COUNTED_KEY)) return Math.max(1, stored);
+    sessionStorage.setItem(VISIT_COUNTED_KEY, "1");
+    localStorage.setItem(VISITS_KEY, String(stored + 1));
+    return stored + 1;
+  } catch {
+    return 1;
+  }
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener(READY_EVENT, onChange);
@@ -85,10 +101,29 @@ export default function InstallApp() {
     return () => window.removeEventListener(OPEN_EVENT, show);
   }, []);
 
+  // First visit: wait 30 seconds, and never cover the pricing section. Return visits: show sooner.
   useEffect(() => {
     if (quietPage || insideApp() || recentlyDismissed()) return;
-    const timer = window.setTimeout(() => setOpen(true), POPUP_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    const firstVisit = countVisit() < 2;
+    let observer: IntersectionObserver | null = null;
+    const timer = window.setTimeout(() => {
+      const pricing = firstVisit ? document.getElementById("pricing") : null;
+      if (!pricing || typeof IntersectionObserver === "undefined") {
+        setOpen(true);
+        return;
+      }
+      observer = new IntersectionObserver(([entry]) => {
+        if (entry && !entry.isIntersecting) {
+          observer?.disconnect();
+          setOpen(true);
+        }
+      });
+      observer.observe(pricing);
+    }, firstVisit ? FIRST_VISIT_DELAY_MS : RETURN_VISIT_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
   }, [quietPage]);
 
   function close() {
