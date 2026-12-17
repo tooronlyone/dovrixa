@@ -31,9 +31,8 @@ export async function POST(request: NextRequest) {
     const message = field(body.message, 2000);
 
     if (name.length < 2) return errorResponse("Please write your name.");
-    if (!phone && !email) return errorResponse("Please give your WhatsApp/phone number or your email.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return errorResponse("Please write a valid email address.");
     if (phone && !/^[+\d][\d\s()-]{6,29}$/.test(phone)) return errorResponse("Please write a valid WhatsApp or phone number.");
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return errorResponse("Please write a valid email address.");
     if (message.length < 5) return errorResponse("Please tell us what you need help with.");
 
     await sendContactRequestEmail({ name, phone, email, message, ip });

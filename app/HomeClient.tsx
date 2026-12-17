@@ -37,10 +37,6 @@ export function ContactForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (!String(form.get("phone") || "").trim() && !String(form.get("email") || "").trim()) {
-      setStatus({ kind: "error", message: "Please give your WhatsApp/phone number or your email." });
-      return;
-    }
     setStatus({ kind: "sending" });
     try {
       const res = await fetch("/api/contact", {
@@ -71,14 +67,13 @@ export function ContactForm() {
         <input className={styles.input} name="name" required minLength={2} maxLength={80} autoComplete="name" />
       </label>
       <label className={styles.label}>
-        WhatsApp / phone number
-        <input className={styles.input} name="phone" type="tel" maxLength={30} autoComplete="tel" placeholder="+92 3xx xxxxxxx" />
+        Email
+        <input className={styles.input} name="email" type="email" required maxLength={120} autoComplete="email" placeholder="you@example.com" />
       </label>
       <label className={styles.label}>
-        Email
-        <input className={styles.input} name="email" type="email" maxLength={120} autoComplete="email" placeholder="you@example.com" />
+        <span>WhatsApp / phone number <span className={styles.optional}>(optional)</span></span>
+        <input className={styles.input} name="phone" type="tel" maxLength={30} autoComplete="tel" placeholder="+92 3xx xxxxxxx" />
       </label>
-      <p className={styles.formHint}>Give us your phone number, your email, or both.</p>
       <label className={styles.label}>
         What do you need help with?
         <textarea className={styles.input} name="message" required minLength={5} maxLength={2000} placeholder="e.g. I need help installing the Bridge app or connecting ChatGPT" />
@@ -88,7 +83,7 @@ export function ContactForm() {
       </div>
       {status.kind === "error" && <p className={styles.formError} role="alert">{status.message}</p>}
       <button type="submit" className={styles.btnPrimary} disabled={status.kind === "sending"}>
-        <Send size={17} /> {status.kind === "sending" ? "Sending…" : "Send — we'll call you back"}
+        <Send size={17} /> {status.kind === "sending" ? "Sending…" : "Send — we'll reply within 24 hours"}
       </button>
     </form>
   );

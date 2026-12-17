@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { ArrowUpRight, Mail, ShieldCheck } from 'lucide-react';
 
 export default function BrandFooter() {
   const pathname = usePathname();
@@ -66,11 +66,8 @@ export default function BrandFooter() {
 
         <div className="brand-footer-right">
           <nav className="social-links" aria-label="Dovrixa social links">
-            <a href="https://wa.me/923347893449" target="_blank" rel="noopener noreferrer" className="social-btn whatsapp" title="WhatsApp" aria-label="Open WhatsApp">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.3a8.5 8.5 0 1 1 15.6-4.6Z" />
-                <path d="M8.3 7.9c.2-.4.4-.4.7-.4h.4c.2 0 .4.1.5.4l.8 1.9c.1.3 0 .5-.2.7l-.6.7c-.2.2-.1.4 0 .6.6 1.1 1.5 2 2.6 2.6.2.1.4.2.6 0l.8-1c.2-.2.4-.3.7-.2l1.9.9c.3.1.4.3.4.5 0 .4-.2 1.3-.8 1.8-.6.5-1.4.7-2.3.4-1-.3-2.7-1-4.3-2.5-1.3-1.2-2.2-2.7-2.5-3.7-.3-1-.1-2 .3-2.7Z" />
-              </svg>
+            <a href="mailto:support@d-hag.com" className="social-btn email" title="Email support@d-hag.com" aria-label="Email Dovrixa support">
+              <Mail size={16} aria-hidden="true" />
             </a>
             <a href="https://www.facebook.com/profile.php?id=1465839036609436" target="_blank" rel="noopener noreferrer" className="social-btn facebook" title="Facebook" aria-label="Open Facebook">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">

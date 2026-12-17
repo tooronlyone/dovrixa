@@ -709,8 +709,8 @@ body:has(.login-page) {
   transform: translateY(-2px);
   box-shadow: 0 7px 15px rgba(31,35,58,.13);
 }
-.social-btn.whatsapp { color: #14875b; background: #f0faf5; border-color: #d6eee2; }
-.social-btn.whatsapp:hover { color: #fff; background: #1b9a69; border-color: #1b9a69; }
+.social-btn.email { color: #4f46e5; background: #f3f2fe; border-color: #e0ddfb; }
+.social-btn.email:hover { color: #fff; background: #4f46e5; border-color: #4f46e5; }
 .social-btn.facebook { color: #3173c8; background: #f1f6fd; border-color: #dbe7f6; }
 .social-btn.facebook:hover { color: #fff; background: #3478d0; border-color: #3478d0; }
 .social-btn.instagram { color: #c34e81; background: #fff3f8; border-color: #f3dce6; }

@@ -33,12 +33,26 @@ export const dynamic = "force-dynamic";
 const DESCRIPTION =
   "Your AI team — CEO, Marketing, Sales & Finance — in one chat. Write a task in plain language and get plans, posts, customer replies and budgets. Runs on the Claude or ChatGPT you already use. Start free, no card needed.";
 
+const TITLE = "Dovrixa — Your AI Team (CEO, Marketing, Sales, Finance) in One Chat";
+
+// A page's openGraph/twitter blocks replace the layout's blocks entirely, so repeat every field here.
 export const metadata: Metadata = {
-  title: "Dovrixa by D-HAG — Autonomous AI & Team Workspace",
+  title: { absolute: TITLE },
   description: DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: { description: DESCRIPTION },
-  twitter: { description: DESCRIPTION },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "/",
+    siteName: "Dovrixa by D-HAG",
+    title: TITLE,
+    description: DESCRIPTION,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+  },
 };
 
 const STEPS = [
@@ -343,7 +357,7 @@ export default async function HomePage() {
         <div className={styles.sectionHead}>
           <span className={styles.eyebrow}>Free setup help</span>
           <h2 className={styles.h2}>Need help with setup?</h2>
-          <p className={styles.lead}>Leave your number or email and we’ll help you set up Dovrixa.</p>
+          <p className={styles.lead}>Leave your email and we’ll help you set up Dovrixa.</p>
         </div>
         <div className={styles.contact}>
           <ContactForm />
