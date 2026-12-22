@@ -2,6 +2,11 @@
   "name": "dovrixa",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tooronlyone/dovrixa.git"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -17,6 +22,7 @@
     "db:ratelimits": "tsx scripts/migrate-rate-limits.ts",
     "db:alerts": "tsx scripts/migrate-alerts.ts",
     "db:records": "tsx scripts/migrate-records.ts",
+    "db:tokens": "tsx scripts/migrate-token-shares.ts",
     "dev:vinext": "vite dev --port 3001",
     "build:vinext": "vite build",
     "start:vinext": "vite preview",

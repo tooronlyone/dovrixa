@@ -3,10 +3,10 @@ import { and, eq, sql } from "drizzle-orm";
 import { getMasterAdminIdentity } from "@/lib/admin-auth";
 import { recordAuditInTx } from "@/lib/audit";
 import { withTransaction } from "@/lib/db";
-import { PLAN_IDS, type PlanId } from "@/lib/plans";
+import { EXTRA_TOKENS_ID, PLAN_IDS, type PlanId } from "@/lib/plans";
 import { checkRateLimit, getClientIp, rateLimitResponse } from "@/lib/rate-limit";
 import { readJson, sameOrigin, validId } from "@/lib/request";
-import { paymentRequests } from "@/lib/schema";
+import { paymentRequests, subscriptionEvents, tokenTopups } from "@/lib/schema";
 import { SUBSCRIPTION_DURATION_DAYS, activateOrRenewSubscriptionInTx } from "@/lib/subscriptions";
 
 export async function POST(request: NextRequest) {
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     const txResult = await withTransaction(async (tx) => {
       const locked = await tx.execute(sql`
-        SELECT id, user_id, organization_id, plan_id, custom_ai_limit, custom_people_limit, billing_period, duration_days, status,
+        SELECT id, user_id, organization_id, plan_id, custom_ai_limit, custom_people_limit, extra_tokens, billing_period, duration_days, status,
           amount_pkr, transaction_id, admin_note,
           (SELECT email FROM users WHERE users.id = payment_requests.user_id) AS user_email
         FROM payment_requests
@@ -56,6 +56,7 @@ export async function POST(request: NextRequest) {
         plan_id: string;
         custom_ai_limit: number | null;
         custom_people_limit: number | null;
+        extra_tokens: number | null;
         billing_period: string | null;
         duration_days: number | null;
         status: string;
@@ -69,7 +70,8 @@ export async function POST(request: NextRequest) {
         return { error: `This payment request was already marked as ${payment.status}.`, status: 409 as const };
       }
 
-      if (!PLAN_IDS.includes(payment.plan_id as PlanId) || payment.plan_id === "free") {
+      const isExtraTokens = payment.plan_id === EXTRA_TOKENS_ID;
+      if (isExtraTokens ? !payment.extra_tokens : !PLAN_IDS.includes(payment.plan_id as PlanId) || payment.plan_id === "free") {
         return { error: "Invalid target plan on payment record.", status: 400 as const };
       }
 
@@ -82,10 +84,57 @@ export async function POST(request: NextRequest) {
         userId: payment.user_id,
         email: payment.user_email,
         organizationId: payment.organization_id,
-        detail: `${payment.plan_id} · PKR ${payment.amount_pkr} · ${payment.transaction_id}${adminNote ? ` · ${adminNote}` : ""}`,
+        detail: `${payment.plan_id}${payment.extra_tokens ? ` ${payment.extra_tokens / 1_000_000}M` : ""} · PKR ${payment.amount_pkr} · ${payment.transaction_id}${adminNote ? ` · ${adminNote}` : ""}`,
       };
 
-      if (action === "accept") {
+      if (action === "accept" && isExtraTokens) {
+        const tokens = payment.extra_tokens!;
+        const active = await tx.execute(sql`
+          SELECT id, plan_id, ends_at FROM subscriptions
+          WHERE organization_id = ${payment.organization_id}::uuid AND status = 'active' AND ends_at > now()
+          FOR UPDATE
+        `);
+        const subscription = active.rows[0] as { id: string; plan_id: string; ends_at: string | Date } | undefined;
+        if (!subscription) {
+          return {
+            error: "This workspace has no active paid plan, so extra tokens cannot be added yet. Approve its plan payment first, or reject this request and return the money.",
+            status: 409 as const,
+          };
+        }
+        const endsAt = new Date(subscription.ends_at);
+        await tx.insert(tokenTopups).values({
+          organizationId: payment.organization_id,
+          subscriptionId: subscription.id,
+          paymentRequestId: payment.id,
+          tokens,
+        });
+        await tx
+          .update(paymentRequests)
+          .set({
+            status: "approved",
+            subscriptionId: subscription.id,
+            adminNote: withDecision(adminNote || "Approved by company management"),
+            reviewedAt: now,
+            updatedAt: now,
+          })
+          .where(eq(paymentRequests.id, requestId));
+        await tx.insert(subscriptionEvents).values({
+          organizationId: payment.organization_id,
+          subscriptionId: subscription.id,
+          paymentRequestId: payment.id,
+          eventType: "extra_tokens_added",
+          fromPlanId: null,
+          toPlanId: subscription.plan_id,
+          startsAt: now,
+          endsAt,
+          note: `${tokens / 1_000_000}M extra tokens added. Valid while this plan stays active.`,
+        });
+        await recordAuditInTx(tx, { event: "payment_approved", ...audit });
+        return {
+          ok: true as const,
+          tokensAdded: `Payment approved! ${tokens / 1_000_000}M extra tokens were added. They stay valid while the plan is active (currently until ${endsAt.toISOString().slice(0, 10)}).`,
+        };
+      } else if (action === "accept") {
         const activation = await activateOrRenewSubscriptionInTx(tx, {
           organizationId: payment.organization_id,
           targetPlanId: payment.plan_id as PlanId,
@@ -145,6 +194,10 @@ export async function POST(request: NextRequest) {
 
     if ("error" in txResult) {
       return NextResponse.json({ error: txResult.error }, { status: txResult.status });
+    }
+
+    if ("tokensAdded" in txResult) {
+      return NextResponse.json({ ok: true, message: txResult.tokensAdded });
     }
 
     if ("rejected" in txResult) {

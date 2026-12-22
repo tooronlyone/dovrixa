@@ -21,6 +21,8 @@ import {
   CUSTOM_AGENCY_EXTRA_PEOPLE_PRICE_PKR,
   CUSTOM_AGENCY_MIN_AI_LIMIT,
   CUSTOM_AGENCY_MIN_PEOPLE_LIMIT,
+  EXTRA_TOKENS_ID,
+  EXTRA_TOKENS_PRICE_PER_M_PKR,
   calculateCustomAgencyPrice,
   type PlanDefinition,
 } from "@/lib/plans";
@@ -33,6 +35,7 @@ const OFFICIAL_RAAST_ID = "MUHAMMAD JAVEED-2084";
 export type PaymentRequestRecord = {
   id: string;
   planId: string;
+  extraTokens?: number | null;
   amountPkr: number;
   transactionId: string;
   slipUrl: string;
@@ -43,6 +46,10 @@ export type PaymentRequestRecord = {
 
 type PaymentModalProps = {
   plan: PlanDefinition;
+  /** Set when extra tokens (in millions) are bought for the current plan instead of a plan. */
+  extraTokensM?: number | null;
+  /** Extra tokens that would be lost by switching plans. */
+  extraTokensLeft?: number;
   currentSubscription?: {
     planId: string;
     status: string;
@@ -59,23 +66,27 @@ async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
     .join("");
 }
 
-export default function PaymentModal({ plan, currentSubscription, onClose, onSuccess }: PaymentModalProps) {
-  const isCustomAgency = plan.id === "custom_agency";
+export default function PaymentModal({ plan, extraTokensM = null, extraTokensLeft = 0, currentSubscription, onClose, onSuccess }: PaymentModalProps) {
+  const isCustomAgency = !extraTokensM && plan.id === "custom_agency";
   const [customAiLimit, setCustomAiLimit] = useState<number>(
     Math.max(CUSTOM_AGENCY_MIN_AI_LIMIT, plan.aiLimit ?? CUSTOM_AGENCY_MIN_AI_LIMIT)
   );
   const [customPeopleLimit, setCustomPeopleLimit] = useState<number>(
     Math.max(CUSTOM_AGENCY_MIN_PEOPLE_LIMIT, plan.peopleLimit ?? CUSTOM_AGENCY_MIN_PEOPLE_LIMIT)
   );
-  const effectivePricePkr = isCustomAgency
+  const effectivePricePkr = extraTokensM
+    ? extraTokensM * EXTRA_TOKENS_PRICE_PER_M_PKR
+    : isCustomAgency
     ? calculateCustomAgencyPrice(customAiLimit, customPeopleLimit)
     : plan.pricePkr;
 
   const isPlanSwitchWithActiveSub =
+    !extraTokensM &&
     currentSubscription?.status === "active" &&
     currentSubscription.planId !== "free" &&
     currentSubscription.planId !== plan.id;
   const isSamePlanRenewal =
+    !extraTokensM &&
     currentSubscription?.status === "active" &&
     currentSubscription.planId === plan.id;
   const [switchConfirmed, setSwitchConfirmed] = useState(!isPlanSwitchWithActiveSub);
@@ -236,8 +247,9 @@ export default function PaymentModal({ plan, currentSubscription, onClose, onSuc
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          planId: plan.id,
+          planId: extraTokensM ? EXTRA_TOKENS_ID : plan.id,
           amountPkr: effectivePricePkr,
+          ...(extraTokensM ? { extraTokensM } : {}),
           ...(isCustomAgency ? { customAiLimit, customPeopleLimit } : {}),
           transactionId: transactionId.trim(),
           slipData,
@@ -264,11 +276,18 @@ export default function PaymentModal({ plan, currentSubscription, onClose, onSuc
       <div className="payment-modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="payment-modal-header">
           <div className="payment-modal-title">
-            <span className="badge-pill">UPGRADE PLAN</span>
-            <h2>Upgrade to {plan.name}</h2>
-            <p>
-              Pay <strong>PKR {effectivePricePkr.toLocaleString()}</strong> / month to activate {plan.name} features.
-            </p>
+            <span className="badge-pill">{extraTokensM ? "EXTRA TOKENS" : "UPGRADE PLAN"}</span>
+            <h2>{extraTokensM ? `Buy ${extraTokensM.toLocaleString()}M extra tokens` : `Upgrade to ${plan.name}`}</h2>
+            {extraTokensM ? (
+              <p>
+                Pay <strong>PKR {effectivePricePkr.toLocaleString()}</strong> once. The tokens last until your {plan.name} plan ends
+                {currentSubscription?.endsAt ? ` (${new Date(currentSubscription.endsAt).toLocaleDateString()})` : ""} or you switch plans.
+              </p>
+            ) : (
+              <p>
+                Pay <strong>PKR {effectivePricePkr.toLocaleString()}</strong> / month to activate {plan.name} features.
+              </p>
+            )}
           </div>
           <button type="button" className="payment-modal-close" onClick={onClose} aria-label="Close">
             <X size={20} />
@@ -280,7 +299,7 @@ export default function PaymentModal({ plan, currentSubscription, onClose, onSuc
           <QrCode size={18} />
           <div>
             <strong>Meezan Bank / Raast Manual Transfer</strong>
-            <span style={{ display: "block", fontSize: "12px", color: "#4338ca" }}>30-day subscription · Verified by Dovrixa Admin</span>
+            <span style={{ display: "block", fontSize: "12px", color: "#4338ca" }}>{extraTokensM ? "One-time payment" : "30-day subscription"} · Verified by Dovrixa Admin</span>
           </div>
         </div>
 
@@ -349,6 +368,7 @@ export default function PaymentModal({ plan, currentSubscription, onClose, onSuc
             </strong>
             <p style={{ fontSize: "13px", margin: "0 0 12px 0", lineHeight: 1.5 }}>
               Switching to <strong>{plan.name}</strong> while your current plan is active will immediately cancel your previous subscription when this payment is approved, and start a fresh 30-day {plan.name} cycle.
+              {extraTokensLeft > 0 && <> Your <strong>{extraTokensLeft.toLocaleString()} unused extra tokens</strong> will also end.</>}
             </p>
             <button
               type="button"
@@ -414,7 +434,7 @@ export default function PaymentModal({ plan, currentSubscription, onClose, onSuc
                   <div className="bank-detail-item">
                     <span className="label">Payable Amount</span>
                     <strong className="value amount-highlight">
-                      PKR {plan.pricePkr.toLocaleString()}
+                      PKR {effectivePricePkr.toLocaleString()}
                     </strong>
                   </div>
 

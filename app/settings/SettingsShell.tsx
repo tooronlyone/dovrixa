@@ -6,15 +6,17 @@ import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Bell, Camera, Check, ChevronRight, Copy, Crown, CreditCard,
   KeyRound, LogOut, Monitor, Moon, Palette, Radio, RefreshCw, ShieldCheck, Smartphone, Sparkles,
-  Sun, Terminal, UserRound, UsersRound, Clock, AlertCircle, Eye, X, Zap,
+  Sun, Terminal, UserRound, UsersRound, Clock, AlertCircle, Coins, Eye, X, Zap,
 } from "lucide-react";
 import CameraCapture, { profilePhoto } from "@/app/chat/CameraCapture";
+import TokenSettings from "./TokenSettings";
 import PaymentModal, { type PaymentRequestRecord } from "./PaymentModal";
 import {
   CUSTOM_AGENCY_EXTRA_AI_PRICE_PKR,
   CUSTOM_AGENCY_EXTRA_PEOPLE_PRICE_PKR,
   PLANS,
   PLAN_IDS,
+  paymentLabel,
   planLimitLabel,
   resolveEffectivePlan,
   type PlanDefinition,
@@ -41,7 +43,7 @@ type SettingsUser = {
   adminNoticeReadAt?: Date | string | null;
 };
 
-type Section = "profile" | "security" | "preferences" | "bridge" | "plan";
+type Section = "profile" | "security" | "preferences" | "bridge" | "tokens" | "plan";
 type Appearance = "light" | "system" | "dark";
 
 const sections: Array<{ id: Section; label: string; helper: string; icon: typeof UserRound }> = [
@@ -49,6 +51,7 @@ const sections: Array<{ id: Section; label: string; helper: string; icon: typeof
   { id: "security", label: "Security", helper: "Password and account access", icon: ShieldCheck },
   { id: "preferences", label: "Preferences", helper: "Appearance and notifications", icon: Palette },
   { id: "bridge", label: "Realtime Bridge", helper: "Zero-polling push for CLI & GUI", icon: Radio },
+  { id: "tokens", label: "AI tokens", helper: "Limits per AI and extra tokens", icon: Coins },
   { id: "plan", label: "Plan & billing", helper: "Premium features and upgrade", icon: CreditCard },
 ];
 
@@ -76,6 +79,7 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
   const [deletePassword, setDeletePassword] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [activePaymentModalPlan, setActivePaymentModalPlan] = useState<PlanDefinition | null>(null);
+  const [extraTokensM, setExtraTokensM] = useState<number | null>(null);
   const [paymentRequests, setPaymentRequests] = useState<PaymentRequestRecord[]>([]);
   const [subscriptionInfo, setSubscriptionInfo] = useState<{
     planId: PlanId;
@@ -99,6 +103,7 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
     activeAis: number;
     eligibleAis: number;
     blockedAis: Array<{ id: string; displayName: string; role: string }>;
+    extraTokens?: { remaining: number };
     tokenUsage?: {
       fiveHourUsed: number;
       fiveHourLimit: number;
@@ -272,11 +277,12 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
     }
   }
 
-  // Open the plan tab when linked directly (e.g. /settings?tab=plan)
+  // Open a tab when linked directly (e.g. /settings?tab=plan)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    if (new URLSearchParams(window.location.search).get("tab") !== "plan") return;
-    const timer = window.setTimeout(() => setSection("plan"), 0);
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab !== "plan" && tab !== "tokens") return;
+    const timer = window.setTimeout(() => setSection(tab), 0);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -619,6 +625,15 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
             <div className="settings-form-actions"><button className="settings-save">Save preferences</button></div>
           </form>}
 
+          {section === "tokens" && <div>
+            <SettingsHeading eyebrow="AI TOKENS" title="Share and add tokens" description="Decide how much each AI can use, and buy more when you need it." />
+            <SettingsFeedback error={error} success={success} />
+            <TokenSettings
+              onChoosePlan={() => setSection("plan")}
+              onBuy={(millions) => { setSuccess(""); setExtraTokensM(millions); setActivePaymentModalPlan(currentPlan); }}
+            />
+          </div>}
+
           {section === "plan" && <div>
             <SettingsHeading eyebrow="PLANS & BILLING" title="Upgrade your workspace" description="Unlock more capacity and advanced controls as your People & AI team grows." />
             
@@ -692,7 +707,7 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
                   {paymentRequests.map((req) => (
                     <div key={req.id} className={`payment-request-item status-${req.status}`}>
                       <div className="payment-request-main">
-                        <span className="payment-plan-badge">{req.planId.toUpperCase()}</span>
+                        <span className="payment-plan-badge">{paymentLabel(req.planId, req.extraTokens)}</span>
                         <div>
                           <strong>PKR {req.amountPkr?.toLocaleString()}</strong>
                           <span className="txid-label">TxID: <code className="font-mono">{req.transactionId}</code></span>
@@ -752,6 +767,7 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
                     disabled={plan.id === "free" && isCurrent}
                     onClick={() => {
                       if (plan.id === "free") return;
+                      setExtraTokensM(null);
                       setActivePaymentModalPlan(plan);
                     }}
                   >
@@ -774,7 +790,7 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
                       <div className="payment-request-main">
                         <span className="payment-plan-badge">{ev.toPlanId.toUpperCase()}</span>
                         <div>
-                          <strong>{ev.eventType.replace("_", " ").toUpperCase()}</strong>
+                          <strong>{ev.eventType.replace(/_/g, " ").toUpperCase()}</strong>
                           <span className="txid-label">
                             {ev.fromPlanId ? `${ev.fromPlanId.toUpperCase()} → ${ev.toPlanId.toUpperCase()}` : ev.toPlanId.toUpperCase()}
                             {ev.endsAt ? ` · Ends ${new Date(ev.endsAt).toLocaleDateString()}` : ""}
@@ -892,12 +908,16 @@ export default function SettingsShell({ initialUser }: { initialUser: SettingsUs
       {activePaymentModalPlan && (
         <PaymentModal
           plan={activePaymentModalPlan}
+          extraTokensM={extraTokensM}
+          extraTokensLeft={billingUsage?.extraTokens?.remaining ?? 0}
           currentSubscription={subscriptionInfo?.subscription ?? null}
           onClose={() => setActivePaymentModalPlan(null)}
           onSuccess={(newReq) => {
             setActivePaymentModalPlan(null);
             setPaymentRequests((prev) => [newReq, ...prev]);
-            setSuccess(`Payment submitted for ${newReq.planId.toUpperCase()}! Your workspace will be upgraded once verified by admin.`);
+            setSuccess(newReq.extraTokens
+              ? "Payment submitted. Your extra tokens will be added once the payment is verified (usually 2–3 business days)."
+              : `Payment submitted for ${paymentLabel(newReq.planId)}! Your workspace will be upgraded once verified by admin.`);
           }}
         />
       )}

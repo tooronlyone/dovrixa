@@ -13,22 +13,80 @@ type VisitorNotification = {
   showCtas: boolean;
 };
 
+const DHAG_METRICS_ENDPOINT = "https://metrics.d-hag.com/e";
+const DHAG_UTM_STORAGE_KEY = "dhag_utm_v1";
+
+function sendToDhagAnalytics(pathname: string, search: string) {
+  try {
+    let saved: Record<string, string> = {};
+    try {
+      saved = (JSON.parse(sessionStorage.getItem(DHAG_UTM_STORAGE_KEY) || "{}") as Record<string, string>) || {};
+    } catch {}
+    const params = new URLSearchParams(search || "");
+    const utm = {
+      utm_source: params.get("utm_source") || saved.utm_source || "direct",
+      utm_medium: params.get("utm_medium") || saved.utm_medium || "",
+      utm_campaign: params.get("utm_campaign") || saved.utm_campaign || "",
+      utm_content: params.get("utm_content") || saved.utm_content || "",
+    };
+    try {
+      sessionStorage.setItem(DHAG_UTM_STORAGE_KEY, JSON.stringify(utm));
+    } catch {}
+    let refHost = "";
+    try {
+      refHost = document.referrer ? new URL(document.referrer).hostname : "";
+    } catch {}
+    void fetch(DHAG_METRICS_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        event: "page_view",
+        site: location.hostname || "dovrixa.d-hag.com",
+        path: pathname || "/",
+        utm_source: utm.utm_source,
+        utm_medium: utm.utm_medium,
+        utm_campaign: utm.utm_campaign,
+        utm_content: utm.utm_content,
+        target: pathname || "/",
+        referrer_host: refHost,
+      }),
+      keepalive: true,
+      mode: "cors",
+    }).catch(() => {});
+  } catch {
+    // Best-effort analytics
+  }
+}
+
 export default function VisitorTracker() {
   const pathname = usePathname();
   const lastTracked = useRef<string | null>(null);
+  const isFirstMount = useRef(true);
   const [notification, setNotification] = useState<VisitorNotification | null>(null);
 
   useEffect(() => {
-    if (lastTracked.current === pathname) return;
-    lastTracked.current = pathname;
+    if (!pathname || pathname.startsWith("/admin") || pathname.startsWith("/api")) {
+      return;
+    }
+    const search = typeof window !== "undefined" ? window.location.search || "" : "";
+    const fullKey = `${pathname}${search}`;
+    if (lastTracked.current === fullKey) return;
+    lastTracked.current = fullKey;
+
+    const initial = isFirstMount.current;
+    isFirstMount.current = false;
+
+    sendToDhagAnalytics(pathname, search);
 
     void fetch("/api/track-visit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         path: pathname,
+        queryString: search || null,
         method: "GET",
         referrer: typeof document !== "undefined" ? document.referrer || null : null,
+        isInitialLoad: initial,
       }),
     })
       .then((res) => (res.ok ? res.json() : null))

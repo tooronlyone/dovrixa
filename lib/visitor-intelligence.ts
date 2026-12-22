@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "./db";
 import { visitorProfiles, visitorRequests, visitorSessions } from "./schema";
+import { isBotUserAgent, recordVisitorVisit } from "./visitors";
 
 export const VISITOR_COOKIE_NAME = "dovrixa_vid";
 export const SESSION_COOKIE_NAME = "dovrixa_sid";
@@ -48,9 +49,6 @@ export function generateSessionId(): string {
   return `ses_${randomBytes(12).toString("hex")}`;
 }
 
-const BOT_PATTERN =
-  /bot|crawler|spider|slurp|mediapartners|facebookexternalhit|whatsapp|telegrambot|discordbot|gptbot|claudebot|perplexitybot|anthropic-ai|google-extended|curl\/|wget\/|python-requests|httpclient|headlesschrome|phantomjs|selenium|playwright/i;
-
 export function parseUserAgentInfo(ua: string | null | undefined): {
   deviceType: "desktop" | "mobile" | "tablet" | "bot";
   browser: string;
@@ -62,7 +60,7 @@ export function parseUserAgentInfo(ua: string | null | undefined): {
     return { deviceType: "desktop", browser: "Unknown", os: "Unknown", isBot: false };
   }
 
-  const isBot = BOT_PATTERN.test(raw);
+  const isBot = isBotUserAgent(raw);
 
   let deviceType: "desktop" | "mobile" | "tablet" | "bot" = "desktop";
   if (isBot) deviceType = "bot";
@@ -121,8 +119,13 @@ export async function trackVisitorIntelligence(params: {
   path: string;
   method: string;
   referrer: string | null;
+  queryString?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
   userAgent: string | null;
   userId: string | null;
+  skipRequestInsert?: boolean;
 }): Promise<{
   visitorId: string;
   sessionId: string;
@@ -133,6 +136,10 @@ export async function trackVisitorIntelligence(params: {
   const uaInfo = parseUserAgentInfo(params.userAgent);
   const cleanPath = (params.path || "/").slice(0, 500);
   const cleanReferrer = params.referrer ? params.referrer.trim().slice(0, 500) : null;
+  const cleanQuery = params.queryString ? params.queryString.trim().slice(0, 1000) : null;
+  const utmSource = params.utmSource ? params.utmSource.trim().slice(0, 120) : null;
+  const utmMedium = params.utmMedium ? params.utmMedium.trim().slice(0, 120) : null;
+  const utmCampaign = params.utmCampaign ? params.utmCampaign.trim().slice(0, 160) : null;
   const visitedReg = cleanPath.startsWith("/login");
 
   const visitorId = isValidVisitorId(params.existingVisitorId) ? params.existingVisitorId : generateVisitorId();
@@ -184,6 +191,13 @@ export async function trackVisitorIntelligence(params: {
         os: uaInfo.os,
         firstReferrer: cleanReferrer,
         lastReferrer: cleanReferrer,
+        firstUtmSource: utmSource,
+        firstUtmMedium: utmMedium,
+        firstUtmCampaign: utmCampaign,
+        lastUtmSource: utmSource,
+        lastUtmMedium: utmMedium,
+        lastUtmCampaign: utmCampaign,
+        lastQueryString: cleanQuery,
         lastPath: cleanPath,
         isBot: uaInfo.isBot,
         userId: params.userId || null,
@@ -217,6 +231,10 @@ export async function trackVisitorIntelligence(params: {
         browser: uaInfo.browser,
         os: uaInfo.os,
         lastReferrer: cleanReferrer || profile.lastReferrer,
+        lastUtmSource: utmSource || profile.lastUtmSource,
+        lastUtmMedium: utmMedium || profile.lastUtmMedium,
+        lastUtmCampaign: utmCampaign || profile.lastUtmCampaign,
+        lastQueryString: cleanQuery || profile.lastQueryString,
         lastPath: cleanPath,
         isBot: uaInfo.isBot || profile.isBot,
         userId: params.userId || profile.userId,
@@ -239,6 +257,10 @@ export async function trackVisitorIntelligence(params: {
       lastActivityAt: now,
       pageViews: 1,
       referrer: cleanReferrer,
+      queryString: cleanQuery,
+      utmSource,
+      utmMedium,
+      utmCampaign,
       entryPath: cleanPath,
       exitPath: cleanPath,
       deviceType: uaInfo.deviceType,
@@ -258,16 +280,38 @@ export async function trackVisitorIntelligence(params: {
       .where(eq(visitorSessions.id, activeSession.id));
   }
 
-  // 4. Link visitorId on visitor_requests
-  await db.insert(visitorRequests).values({
-    visitorId,
-    ipAddress: params.ip,
-    method: params.method,
-    path: cleanPath,
-    referrer: cleanReferrer,
-    userId: params.userId || null,
-    userAgent: params.userAgent,
-  });
+  // 4. Link visitorId on visitor_requests and visitors (unless server-side already logged this page load)
+  if (!params.skipRequestInsert) {
+    await recordVisitorVisit({
+      ip: params.ip,
+      userAgent: params.userAgent,
+      path: cleanPath,
+      method: params.method,
+      referrer: cleanReferrer,
+      queryString: cleanQuery,
+      utmSource,
+      utmMedium,
+      utmCampaign,
+      userId: params.userId,
+      visitorId,
+      skipRequestInsert: true,
+    });
+
+    await db.insert(visitorRequests).values({
+      visitorId,
+      ipAddress: params.ip,
+      method: params.method,
+      path: cleanPath,
+      queryString: cleanQuery,
+      referrer: cleanReferrer,
+      utmSource,
+      utmMedium,
+      utmCampaign,
+      isBot: uaInfo.isBot,
+      userId: params.userId || null,
+      userAgent: params.userAgent,
+    });
+  }
 
   // 5. Evaluate smart notification rules
   let notification: NotificationPayload | null = null;

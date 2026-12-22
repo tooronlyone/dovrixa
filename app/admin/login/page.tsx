@@ -52,14 +52,14 @@ export default function MasterAdminLoginPage() {
 
         <form onSubmit={handleLogin} className="master-login-form">
           <div className="field-group">
-            <label>Admin ID (admin) or Owner Email</label>
+            <label>Admin ID or Owner Email</label>
             <div className="input-wrap">
               <KeyRound size={17} className="input-icon" />
               <input
                 type="text"
                 required
                 autoComplete="username"
-                placeholder="admin or your owner email"
+                placeholder="Enter admin username or email"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
               />

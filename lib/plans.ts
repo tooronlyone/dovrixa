@@ -25,6 +25,30 @@ export const CUSTOM_AGENCY_BASE_WEEKLY_TOKENS = 7_500_000;
 export const CUSTOM_AGENCY_EXTRA_AI_5H_TOKENS = 60_000;
 export const CUSTOM_AGENCY_EXTRA_AI_WEEKLY_TOKENS = 300_000;
 
+/** Extra tokens: bought once in millions (M), usable while the current plan stays active. */
+export const EXTRA_TOKENS_ID = "extra_tokens";
+export const EXTRA_TOKENS_MIN_M = 1;
+export const EXTRA_TOKENS_MAX_M = 100;
+export const EXTRA_TOKENS_PRICE_PER_M_PKR = 300;
+
+/**
+ * How a workspace divides its AI tokens:
+ * shared = one pool for all, equal = the same part for every AI,
+ * max = no AI may use more than a set part, custom = the owner sets a part per AI.
+ */
+export const TOKEN_SHARE_MODES = ["shared", "equal", "max", "custom"] as const;
+export type TokenShareMode = typeof TOKEN_SHARE_MODES[number];
+
+export function normalizeTokenShareMode(value: unknown): TokenShareMode {
+  return (TOKEN_SHARE_MODES as readonly unknown[]).includes(value) ? value as TokenShareMode : "shared";
+}
+
+/** Label for a payment: a plan name, or the number of extra tokens bought. */
+export function paymentLabel(planId: string, extraTokens?: number | null): string {
+  if (planId === EXTRA_TOKENS_ID) return extraTokens ? `${(extraTokens / 1_000_000).toLocaleString()}M EXTRA TOKENS` : "EXTRA TOKENS";
+  return planId.replace(/_/g, " ").toUpperCase();
+}
+
 export function normalizeCustomAgencyLimits(aiLimit?: number | null, peopleLimit?: number | null) {
   const ai = Number.isFinite(Number(aiLimit))
     ? Math.max(CUSTOM_AGENCY_MIN_AI_LIMIT, Math.floor(Number(aiLimit)))

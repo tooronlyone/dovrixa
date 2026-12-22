@@ -6,32 +6,43 @@ import { getDb } from "./db";
 import { users } from "./schema";
 import { safeCompare } from "./security";
 
-const ADMIN_COOKIE_NAME = "dovrixa_master_admin_session";
+export const ADMIN_COOKIE_NAME = "dovrixa_master_admin_session";
 const IS_PROD = process.env.NODE_ENV === "production";
-const CONFIGURED_MASTER_KEY = (process.env.MASTER_ADMIN_KEY || "").trim();
 // Values that were ever published in this repository (README/.env.example/dev fallback) are never accepted in production.
 const PUBLISHED_MASTER_KEYS = new Set(["admin@dovrixa2026", "replace-with-a-long-random-secret"]);
-// Never fall back to a hardcoded password in production, and require a long, unpublished key.
-const ACTIVE_MASTER_KEY = IS_PROD
-  ? CONFIGURED_MASTER_KEY.length >= 20 && !PUBLISHED_MASTER_KEYS.has(CONFIGURED_MASTER_KEY)
-    ? CONFIGURED_MASTER_KEY
-    : ""
-  : CONFIGURED_MASTER_KEY || "admin@dovrixa2026";
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours strict TTL
 
-// Platform owner emails who can log in with their own account password.
-// Configure as a comma-separated list in PLATFORM_OWNER_EMAILS (kept out of source code).
-const PLATFORM_OWNER_EMAILS = (process.env.PLATFORM_OWNER_EMAILS || process.env.MASTER_ADMIN_EMAIL || "")
-  .split(",")
-  .map((email) => email.trim().toLowerCase())
-  .filter((email) => email.includes("@"));
+function getActiveMasterKey(): string {
+  const configured = (process.env.MASTER_ADMIN_KEY || "").trim();
+  if (IS_PROD) {
+    return configured.length >= 20 && !PUBLISHED_MASTER_KEYS.has(configured) ? configured : "";
+  }
+  return configured || "admin@dovrixa2026";
+}
+
+function getMasterAdminUsername(): string {
+  return (
+    process.env.MASTER_ADMIN_USERNAME ||
+    process.env.MASTER_ADMIN_EMAIL ||
+    "admin"
+  )
+    .trim()
+    .toLowerCase();
+}
+
+function getPlatformOwnerEmails(): string[] {
+  return (process.env.PLATFORM_OWNER_EMAILS || process.env.MASTER_ADMIN_EMAIL || "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => email.includes("@"));
+}
 
 function getSigningSecret(): string {
   const sessionSecret = (process.env.SESSION_SECRET || "").trim();
   if (IS_PROD && !sessionSecret) {
     throw new Error("SESSION_SECRET must be configured in production");
   }
-  return `${sessionSecret || "dovrixa-dev-hmac-secret"}.${ACTIVE_MASTER_KEY || "owner-only"}.admin_v2`;
+  return `${sessionSecret || "dovrixa-dev-hmac-secret"}.${getActiveMasterKey() || "owner-only"}.admin_v2`;
 }
 
 function signPayload(payloadB64: string): string {
@@ -67,10 +78,7 @@ export async function isMasterAdminAuthenticated(): Promise<boolean> {
   return Boolean(await getMasterAdminIdentity());
 }
 
-/** Who is signed in to the admin panel, or null. */
-export async function getMasterAdminIdentity(): Promise<string | null> {
-  const store = await cookies();
-  const token = store.get(ADMIN_COOKIE_NAME)?.value;
+export function parseMasterAdminToken(token: string | null | undefined): string | null {
   if (!token) return null;
 
   const parts = token.split(".");
@@ -95,6 +103,24 @@ export async function getMasterAdminIdentity(): Promise<string | null> {
   }
 }
 
+export function getCookieValueFromHeader(cookieHeader: string | null | undefined, name: string): string | null {
+  if (!cookieHeader) return null;
+  const prefix = `${name}=`;
+  for (const part of cookieHeader.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+/** Who is signed in to the admin panel, or null. */
+export async function getMasterAdminIdentity(): Promise<string | null> {
+  const store = await cookies();
+  return parseMasterAdminToken(store.get(ADMIN_COOKIE_NAME)?.value);
+}
+
 export async function verifyMasterAdminLogin(
   identifier: string,
   password?: string
@@ -102,8 +128,12 @@ export async function verifyMasterAdminLogin(
   const cleanEmail = identifier.trim().toLowerCase();
   const cleanPass = password?.trim() || "";
 
+  const platformOwnerEmails = getPlatformOwnerEmails();
+  const activeMasterKey = getActiveMasterKey();
+  const masterAdminUsername = getMasterAdminUsername();
+
   // 1. Platform owner email & own account password
-  if (PLATFORM_OWNER_EMAILS.includes(cleanEmail) && cleanPass) {
+  if (platformOwnerEmails.includes(cleanEmail) && cleanPass) {
     const db = getDb();
     const rows = await db
       .select()
@@ -123,8 +153,14 @@ export async function verifyMasterAdminLogin(
     }
   }
 
-  // 2. Username "admin" + master key in the password field only (constant-time; disabled in prod if the key is weak or unset)
-  if (ACTIVE_MASTER_KEY && cleanEmail === "admin" && cleanPass && safeCompare(cleanPass, ACTIVE_MASTER_KEY)) {
+  // 2. Configured master admin username/email + master key in the password field only (constant-time; disabled in prod if the key is weak or unset)
+  if (
+    activeMasterKey &&
+    masterAdminUsername &&
+    cleanEmail === masterAdminUsername &&
+    cleanPass &&
+    safeCompare(cleanPass, activeMasterKey)
+  ) {
     return { success: true, identity: "Super Admin (Master Key)" };
   }
 

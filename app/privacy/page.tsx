@@ -31,8 +31,10 @@ export default function PrivacyPage() {
             </p>
             <h3>Information we collect automatically</h3>
             <p>
-              We record your IP address, browser and device type, the pages you open and the site that referred you. For security, we also
-              record sign-ins, failed sign-ins, password changes, account deletions and actions taken by our administrators.
+              We record your IP address, browser and device type, the pages you visit, the site that referred you, and URL query or UTM
+              parameters (such as <code>utm_source</code>, <code>utm_medium</code>, and <code>utm_campaign</code>) for security and
+              analytics. For security, we also record sign-ins, failed sign-ins, password changes, account deletions and actions taken by our
+              administrators.
             </p>
             <p>
               When you accept our Terms, we record the version, the date and time, your email address, IP address and browser.
@@ -91,8 +93,8 @@ export default function PrivacyPage() {
         { id: "retention", title: "How long we keep information", body: (
           <>
             <p>
-              We keep your account and workspace content until you delete it or delete your account. Visit and sign-in records are kept for
-              up to 12 months.
+              We keep your account and workspace content until you delete it or delete your account. Visitor IP addresses, pages visited,
+              referrer, UTM parameters, and sign-in records are kept for up to 12 months.
             </p>
             <p>
               After an account is deleted, we keep payment details, the record that you accepted our Terms, and records of deletions and
@@ -120,8 +122,9 @@ export default function PrivacyPage() {
               deletes the workspace for every member.
             </p>
             <p>
-              You can ask us for a copy of your personal data, or ask us to correct or delete it, by writing to {support}. We may need to
-              confirm your identity first, and we may keep information that we are required or permitted by law to retain.
+              You can ask us for a copy of your personal data, or ask us to correct or delete it (including visitor IP and analytics records),
+              by writing to {support}. We may need to confirm your identity first, and we may keep information that we are required or
+              permitted by law to retain.
             </p>
           </>
         ) },

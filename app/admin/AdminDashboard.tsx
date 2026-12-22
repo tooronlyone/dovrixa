@@ -9,6 +9,8 @@ import {
   UserCheck, Users, X, AlertCircle, LogOut,
 } from "lucide-react";
 import { SafeUser } from "@/lib/auth";
+import { paymentLabel } from "@/lib/plans";
+import ExportPdfBar from "./ExportPdfBar";
 
 type PaymentItem = {
   id: string;
@@ -20,6 +22,7 @@ type PaymentItem = {
   organizationName: string;
   currentPlan: string;
   planId: string;
+  extraTokens?: number | null;
   amountPkr: number;
   transactionId: string;
   status: "pending" | "approved" | "rejected";
@@ -80,6 +83,11 @@ type VisitorItem = {
   userEmail: string | null;
   userAgent: string | null;
   lastPath: string | null;
+  lastReferrer?: string | null;
+  lastQueryString?: string | null;
+  lastUtmSource?: string | null;
+  lastUtmMedium?: string | null;
+  lastUtmCampaign?: string | null;
   firstSeenAt: string;
   lastSeenAt: string;
 };
@@ -126,6 +134,13 @@ type VisitorProfileItem = {
   os: string | null;
   firstReferrer: string | null;
   lastReferrer: string | null;
+  firstUtmSource?: string | null;
+  firstUtmMedium?: string | null;
+  firstUtmCampaign?: string | null;
+  lastUtmSource?: string | null;
+  lastUtmMedium?: string | null;
+  lastUtmCampaign?: string | null;
+  lastQueryString?: string | null;
   lastPath: string | null;
   isBot: boolean;
   userId: string | null;
@@ -176,7 +191,11 @@ type RequestHistoryItem = {
   ipAddress: string;
   method: string;
   path: string;
+  queryString?: string | null;
   referrer: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
   userId: string | null;
   userName: string | null;
   userEmail: string | null;
@@ -187,6 +206,8 @@ type AdminData = {
   stats: {
     totalVisitors: number;
     totalVisits: number;
+    botVisitors?: number;
+    botVisits?: number;
     totalUsers: number;
     pendingPaymentsCount: number;
   };
@@ -257,7 +278,7 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
       if (input === null) return; // User cancelled
       adminNote = input;
     } else {
-      const confirm = window.confirm(`Are you sure you want to approve payment of PKR ${payment.amountPkr.toLocaleString()} for ${payment.userName} (${payment.planId.toUpperCase()} plan)?`);
+      const confirm = window.confirm(`Are you sure you want to approve payment of PKR ${payment.amountPkr.toLocaleString()} for ${payment.userName} (${paymentLabel(payment.planId, payment.extraTokens)})?`);
       if (!confirm) return;
     }
 
@@ -626,7 +647,7 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
                           </div>
                         </td>
                         <td>
-                          <span className="plan-badge-cell">{p.planId.toUpperCase()}</span>
+                          <span className="plan-badge-cell">{paymentLabel(p.planId, p.extraTokens)}</span>
                           <small className="org-label">{p.organizationName} (Now: {p.currentPlan.toUpperCase()})</small>
                           {p.subscriptionEndsAt ? (
                             <small className="org-label" style={{ display: "block", color: "#475569" }}>
@@ -724,7 +745,7 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
                     <tr key={p.paymentRequestId}>
                       <td><div className="user-cell"><strong>{p.userName}</strong><small>{p.userEmail}</small>{p.userPhone && <small className="phone-muted">{p.userPhone}</small>}</div></td>
                       <td>{p.organizationName}</td>
-                      <td><span className="plan-badge-cell">{p.planId.toUpperCase()}</span></td>
+                      <td><span className="plan-badge-cell">{paymentLabel(p.planId)}</span></td>
                       <td>PKR {p.amountPkr.toLocaleString()}</td>
                       <td><code className="txid-code">{p.transactionId}</code></td>
                       <td><span className={`status-tag ${p.status}`}>{p.status.toUpperCase()}</span></td>
@@ -741,6 +762,12 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
         {/* Tab 2: Visitor Intelligence & IP Tracking */}
         {activeTab === "visitors" && (
           <div className="admin-content-card">
+            <ExportPdfBar
+              options={[
+                { type: "visitors", label: "Visitor IPs PDF" },
+                { type: "requests", label: "Request History PDF" },
+              ]}
+            />
             {data?.visitorIntelligence && (
               <div style={{ marginBottom: "24px", paddingBottom: "20px", borderBottom: "1px solid #e2e8f0" }}>
                 <div className="card-top-actions" style={{ marginBottom: "14px" }}>
@@ -846,6 +873,15 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
                                 <span className="ua-summary" title={p.firstReferrer || "Direct"}>
                                   {p.firstReferrer || "Direct"}
                                 </span>
+                                {(p.firstUtmSource || p.lastUtmSource || p.firstUtmCampaign || p.lastUtmCampaign) && (
+                                  <div style={{ fontSize: "11px", color: "#4f46e5", marginTop: "2px" }}>
+                                    {[
+                                      (p.lastUtmSource || p.firstUtmSource) ? `src=${p.lastUtmSource || p.firstUtmSource}` : null,
+                                      (p.lastUtmMedium || p.firstUtmMedium) ? `med=${p.lastUtmMedium || p.firstUtmMedium}` : null,
+                                      (p.lastUtmCampaign || p.firstUtmCampaign) ? `cmp=${p.lastUtmCampaign || p.firstUtmCampaign}` : null,
+                                    ].filter(Boolean).join(" · ")}
+                                  </div>
+                                )}
                               </td>
                               <td>
                                 <code className="path-code">{p.lastPath || "/"}</code>
@@ -881,9 +917,14 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
             <div className="card-top-actions">
               <div>
                 <h3>Visitor IP Log & Hit Counts</h3>
-                <p>Tracking every visitor by IP address and counting how many times each IP visited.</p>
+                <p>Tracking human visitors by real IP address and counting visits (bots excluded).</p>
               </div>
-              <span className="result-count">Total: {filteredVisitors.length} IP records</span>
+              <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                <span className="result-count">Total: {filteredVisitors.length} IP records</span>
+                <span className="result-count" style={{ background: "#fef3c7", color: "#92400e" }}>
+                  Bots: {data?.stats?.botVisitors ?? data?.visitorIntelligence?.botTrafficCount ?? 0} ({data?.stats?.botVisits ?? 0} hits)
+                </span>
+              </div>
             </div>
 
             {loading ? (
@@ -902,6 +943,7 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
                       <th>Visit Count (Total Hits)</th>
                       <th>Associated Account</th>
                       <th>Last Visited Page</th>
+                      <th>Source / UTM</th>
                       <th>First Seen</th>
                       <th>Last Seen</th>
                       <th>User Agent / Device</th>
@@ -935,6 +977,23 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
                         </td>
                         <td>
                           <code className="path-code">{v.lastPath || "/"}</code>
+                          {v.lastQueryString && (
+                            <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>{v.lastQueryString}</div>
+                          )}
+                        </td>
+                        <td>
+                          <span className="ua-summary" title={v.lastReferrer || "Direct"}>
+                            {v.lastReferrer || "Direct"}
+                          </span>
+                          {(v.lastUtmSource || v.lastUtmMedium || v.lastUtmCampaign) && (
+                            <div style={{ fontSize: "11px", color: "#4f46e5", marginTop: "2px" }}>
+                              {[
+                                v.lastUtmSource ? `src=${v.lastUtmSource}` : null,
+                                v.lastUtmMedium ? `med=${v.lastUtmMedium}` : null,
+                                v.lastUtmCampaign ? `cmp=${v.lastUtmCampaign}` : null,
+                              ].filter(Boolean).join(" · ")}
+                            </div>
+                          )}
                         </td>
                         <td>
                           <span className="date-cell">
@@ -1035,11 +1094,23 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
                           </td>
                           <td>
                             <code className="path-code">{req.path}</code>
+                            {req.queryString && (
+                              <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>{req.queryString}</div>
+                            )}
                           </td>
                           <td>
                             <span className="ua-summary" title={req.referrer || "Direct"}>
                               {req.referrer || "Direct / None"}
                             </span>
+                            {(req.utmSource || req.utmMedium || req.utmCampaign) && (
+                              <div style={{ fontSize: "11px", color: "#4f46e5", marginTop: "2px" }}>
+                                {[
+                                  req.utmSource ? `src=${req.utmSource}` : null,
+                                  req.utmMedium ? `med=${req.utmMedium}` : null,
+                                  req.utmCampaign ? `cmp=${req.utmCampaign}` : null,
+                                ].filter(Boolean).join(" · ")}
+                              </div>
+                            )}
                           </td>
                           <td>
                             {req.userName ? (
@@ -1256,6 +1327,12 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
 
         {activeTab === "activity" && (
           <div className="admin-content-card">
+            <ExportPdfBar
+              options={[
+                { type: "activity", label: "Activity Log PDF" },
+                { type: "plans", label: "Plan History PDF" },
+              ]}
+            />
             <div className="card-top-actions">
               <div>
                 <h3>Activity log</h3>
@@ -1317,7 +1394,7 @@ export default function AdminDashboard({ adminUser: _adminUser }: { adminUser?: 
               <div>
                 <h3>Payment Slip Verification</h3>
                 <p>
-                  <strong>{viewingSlip.userName}</strong> ({viewingSlip.userEmail}) · Plan: <strong>{viewingSlip.planId.toUpperCase()}</strong> · Amount: <strong>PKR {viewingSlip.amountPkr.toLocaleString()}</strong>
+                  <strong>{viewingSlip.userName}</strong> ({viewingSlip.userEmail}) · For: <strong>{paymentLabel(viewingSlip.planId, viewingSlip.extraTokens)}</strong> · Amount: <strong>PKR {viewingSlip.amountPkr.toLocaleString()}</strong>
                 </p>
                 <p className="txid-sub">
                   Transaction ID: <code className="font-mono">{viewingSlip.transactionId}</code> · IP: <code className="font-mono">{viewingSlip.userIp || "N/A"}</code>

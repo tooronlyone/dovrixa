@@ -31,6 +31,7 @@ export async function GET() {
         organizationName: organizations.name,
         currentPlan: organizations.plan,
         planId: paymentRequests.planId,
+        extraTokens: paymentRequests.extraTokens,
         billingPeriod: paymentRequests.billingPeriod,
         durationDays: paymentRequests.durationDays,
         amountPkr: paymentRequests.amountPkr,
@@ -77,7 +78,7 @@ export async function GET() {
       .orderBy(desc(subscriptionEvents.createdAt))
       .limit(100);
 
-    // 2. Fetch Visitors Log
+    // 2. Fetch Visitors Log (humans only; bots are counted separately)
     const visitorLogs = await db
       .select({
         id: visitors.id,
@@ -88,11 +89,18 @@ export async function GET() {
         userEmail: users.email,
         userAgent: visitors.userAgent,
         lastPath: visitors.lastPath,
+        lastReferrer: visitors.lastReferrer,
+        lastQueryString: visitors.lastQueryString,
+        lastUtmSource: visitors.lastUtmSource,
+        lastUtmMedium: visitors.lastUtmMedium,
+        lastUtmCampaign: visitors.lastUtmCampaign,
+        isBot: visitors.isBot,
         firstSeenAt: visitors.firstSeenAt,
         lastSeenAt: visitors.lastSeenAt,
       })
       .from(visitors)
       .leftJoin(users, eq(users.id, visitors.userId))
+      .where(eq(visitors.isBot, false))
       .orderBy(desc(visitors.lastSeenAt))
       .limit(150);
 
@@ -125,13 +133,14 @@ export async function GET() {
       .leftJoin(organizations, eq(organizations.id, users.organizationId))
       .orderBy(desc(users.createdAt));
 
-    const [peopleCounts, aiCounts, acceptances, activity, archivedPayments, visitorTotals] = await Promise.all([
+    const [peopleCounts, aiCounts, acceptances, activity, archivedPayments, visitorTotals, botTotals] = await Promise.all([
       db.select({ organizationId: users.organizationId, value: count() }).from(users).where(eq(users.isActive, true)).groupBy(users.organizationId),
       db.select({ organizationId: aiAgents.organizationId, value: count() }).from(aiAgents).where(eq(aiAgents.isActive, true)).groupBy(aiAgents.organizationId),
       db.select().from(termsAcceptances).orderBy(desc(termsAcceptances.acceptedAt)),
       db.select().from(auditEvents).orderBy(desc(auditEvents.createdAt)).limit(300),
       db.select().from(paymentArchive).orderBy(desc(paymentArchive.archivedAt)).limit(200),
-      db.select({ addresses: count(), visits: sum(visitors.visitCount) }).from(visitors),
+      db.select({ addresses: count(), visits: sum(visitors.visitCount) }).from(visitors).where(eq(visitors.isBot, false)),
+      db.select({ addresses: count(), visits: sum(visitors.visitCount) }).from(visitors).where(eq(visitors.isBot, true)),
     ]);
     const people = new Map(peopleCounts.map((row) => [row.organizationId, row.value]));
     const ais = new Map(aiCounts.map((row) => [row.organizationId, row.value]));
@@ -158,7 +167,11 @@ export async function GET() {
         ipAddress: visitorRequests.ipAddress,
         method: visitorRequests.method,
         path: visitorRequests.path,
+        queryString: visitorRequests.queryString,
         referrer: visitorRequests.referrer,
+        utmSource: visitorRequests.utmSource,
+        utmMedium: visitorRequests.utmMedium,
+        utmCampaign: visitorRequests.utmCampaign,
         userId: visitorRequests.userId,
         userName: users.displayName,
         userEmail: users.email,
@@ -166,6 +179,7 @@ export async function GET() {
       })
       .from(visitorRequests)
       .leftJoin(users, eq(users.id, visitorRequests.userId))
+      .where(eq(visitorRequests.isBot, false))
       .orderBy(desc(visitorRequests.createdAt))
       .limit(300);
 
@@ -184,6 +198,13 @@ export async function GET() {
         os: visitorProfiles.os,
         firstReferrer: visitorProfiles.firstReferrer,
         lastReferrer: visitorProfiles.lastReferrer,
+        firstUtmSource: visitorProfiles.firstUtmSource,
+        firstUtmMedium: visitorProfiles.firstUtmMedium,
+        firstUtmCampaign: visitorProfiles.firstUtmCampaign,
+        lastUtmSource: visitorProfiles.lastUtmSource,
+        lastUtmMedium: visitorProfiles.lastUtmMedium,
+        lastUtmCampaign: visitorProfiles.lastUtmCampaign,
+        lastQueryString: visitorProfiles.lastQueryString,
         lastPath: visitorProfiles.lastPath,
         isBot: visitorProfiles.isBot,
         userId: visitorProfiles.userId,
@@ -252,6 +273,8 @@ export async function GET() {
       stats: {
         totalVisitors: visitorTotals[0]?.addresses ?? 0,
         totalVisits: Number(visitorTotals[0]?.visits ?? 0),
+        botVisitors: botTotals[0]?.addresses ?? 0,
+        botVisits: Number(botTotals[0]?.visits ?? 0),
         totalUsers: registeredUsers.length,
         pendingPaymentsCount,
       },

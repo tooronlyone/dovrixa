@@ -50,22 +50,34 @@ function getStore(): Map<string, Bucket> {
 
 /**
  * Extracts and validates the client IP address safely.
- * Prioritizes authoritative edge headers (`cf-connecting-ip`) over spoofable `x-forwarded-for`.
+ * Prioritizes Cloudflare's `CF-Connecting-IP`, then the first IP in `X-Forwarded-For`,
+ * then `X-Real-IP` / socket fallback.
  */
 export function getClientIp(requestOrHeaders: Request | Headers): string {
   const headers = requestOrHeaders instanceof Request ? requestOrHeaders.headers : requestOrHeaders;
 
-  const cfIp = headers.get("cf-connecting-ip")?.trim();
-  if (cfIp && IP_PATTERN.test(cfIp)) return cfIp;
+  const normalizeIp = (raw: string | null | undefined): string | null => {
+    if (!raw) return null;
+    let candidate = raw.trim();
+    if (!candidate) return null;
+    // Strip IPv4 :port if present (e.g., 1.2.3.4:12345)
+    if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(candidate)) {
+      candidate = candidate.split(":")[0];
+    }
+    return IP_PATTERN.test(candidate) ? candidate : null;
+  };
 
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp && IP_PATTERN.test(realIp)) return realIp;
+  const cfIp = normalizeIp(headers.get("cf-connecting-ip"));
+  if (cfIp) return cfIp;
 
   const forwarded = headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first && IP_PATTERN.test(first)) return first;
+    const first = normalizeIp(forwarded.split(",")[0]);
+    if (first) return first;
   }
+
+  const realIp = normalizeIp(headers.get("x-real-ip"));
+  if (realIp) return realIp;
 
   return "127.0.0.1";
 }

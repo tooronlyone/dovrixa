@@ -166,6 +166,7 @@ Use a new database for Dovrixa. Do not point this public copy at the private D-H
    npm run db:ratelimits
    npm run db:alerts
    npm run db:records
+   npm run db:tokens
    npx tsx scripts/migrate-features.ts
    npx tsx scripts/migrate-history.ts
    npx tsx scripts/migrate-admin-billing.ts

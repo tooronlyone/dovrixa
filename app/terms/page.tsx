@@ -78,9 +78,15 @@ export default function TermsPage() {
               three business days and may take longer around public holidays.
             </p>
             <p>
-              Each payment covers 30 days. Plans do not renew automatically and we do not charge you again. When the period ends, the
+              Each plan payment covers 30 days. Plans do not renew automatically and we do not charge you again. When the period ends, the
               workspace returns to the free plan. AI members above the free limit stop responding and additional people have read-only
               access until the plan is renewed. Content is not deleted because a plan has ended.
+            </p>
+            <p>
+              While a paid plan is active, the workspace owner can also buy extra tokens for AI members. The price per million tokens and
+              the smallest amount are shown before you pay. Extra tokens are a one-time purchase and are used after a plan limit or an AI
+              member&rsquo;s own limit is reached. They can be used for as long as that plan stays active. Extra tokens that remain
+              when the plan ends, or when you switch to another plan, expire. Renewing the same plan before it ends keeps them.
             </p>
             <p>
               Submitting a false, altered or previously used receipt is fraud. We may reject the payment and close the account.

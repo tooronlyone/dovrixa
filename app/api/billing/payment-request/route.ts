@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, count, desc, eq, sql } from "drizzle-orm";
+import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 import { getCurrentUser } from "@/lib/auth";
 import { getDb, withTransaction } from "@/lib/db";
 import { OFFICIAL_PAYMENT_QR } from "@/lib/payment-qr";
 import {
   CUSTOM_AGENCY_MIN_AI_LIMIT,
   CUSTOM_AGENCY_MIN_PEOPLE_LIMIT,
+  EXTRA_TOKENS_ID,
+  EXTRA_TOKENS_MAX_M,
+  EXTRA_TOKENS_MIN_M,
+  EXTRA_TOKENS_PRICE_PER_M_PKR,
   PLANS,
   PLAN_IDS,
   calculateCustomAgencyPrice,
@@ -16,7 +20,7 @@ import { readJson, sameOrigin } from "@/lib/request";
 import { aiAgents, paymentArchive, paymentRequests, subscriptionEvents, users } from "@/lib/schema";
 import { verifyPaymentSlipDataUrl } from "@/lib/security";
 import { SUBSCRIPTION_DURATION_DAYS, getEligibleAiIds, resolveOrganizationSubscription } from "@/lib/subscriptions";
-import { getOrgTokenUsageStatus } from "@/lib/token-usage";
+import { getExtraTokens, getOrgTokenUsageStatus } from "@/lib/token-usage";
 import { getIpAddress } from "@/lib/visitors";
 
 export async function GET() {
@@ -57,11 +61,10 @@ export async function GET() {
     ]);
 
     const eligibleIds = getEligibleAiIds(activeAiRows, subscriptionState.planId, subscriptionState.customAiLimit);
-    const tokenUsage = await getOrgTokenUsageStatus(
-      user.organizationId,
-      subscriptionState.planId,
-      subscriptionState.customAiLimit,
-    );
+    const [tokenUsage, extraTokens] = await Promise.all([
+      getOrgTokenUsageStatus(user.organizationId, subscriptionState.planId, subscriptionState.customAiLimit),
+      getExtraTokens(user.organizationId),
+    ]);
     const activePeople = peopleRows[0]?.value ?? 0;
     const activeAis = activeAiRows.length;
     const blockedAis = activeAiRows
@@ -79,6 +82,7 @@ export async function GET() {
           eligibleAis: eligibleIds.size,
           blockedAis,
           tokenUsage,
+          extraTokens,
         },
       },
       { headers: { "Cache-Control": "no-store" } },
@@ -131,6 +135,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid or oversized payment submission payload." }, { status: 400 });
     }
 
+    const isExtraTokens = body.planId === EXTRA_TOKENS_ID;
     const planId = body.planId as PlanId;
     const transactionId = typeof body.transactionId === "string" ? body.transactionId.trim().slice(0, 120) : "";
     const slipUrl = typeof body.slipUrl === "string"
@@ -141,7 +146,7 @@ export async function POST(request: NextRequest) {
     const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 500) : "";
     const qrDigest = typeof body.qrDigest === "string" ? body.qrDigest.trim().toLowerCase() : "";
 
-    if (!planId || !PLAN_IDS.includes(planId) || planId === "free") {
+    if (!isExtraTokens && (!planId || !PLAN_IDS.includes(planId) || planId === "free")) {
       return NextResponse.json({ error: "Please select a valid paid plan." }, { status: 400 });
     }
 
@@ -170,10 +175,33 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const plan = PLANS[planId];
     let customAiLimit: number | null = null;
     let customPeopleLimit: number | null = null;
-    let amountPkr = plan.pricePkr;
+    let extraTokens: number | null = null;
+    let amountPkr: number;
+
+    if (isExtraTokens) {
+      const millions = body.extraTokensM;
+      if (
+        typeof millions !== "number" ||
+        !Number.isInteger(millions) ||
+        millions < EXTRA_TOKENS_MIN_M ||
+        millions > EXTRA_TOKENS_MAX_M
+      ) {
+        return NextResponse.json(
+          { error: `Extra tokens are sold in steps of 1M, from ${EXTRA_TOKENS_MIN_M}M to ${EXTRA_TOKENS_MAX_M}M.` },
+          { status: 400 }
+        );
+      }
+      const current = await resolveOrganizationSubscription(user.organizationId);
+      if (current.status !== "active") {
+        return NextResponse.json({ error: "Extra tokens can be added to an active paid plan. Please choose a plan first." }, { status: 409 });
+      }
+      extraTokens = millions * 1_000_000;
+      amountPkr = millions * EXTRA_TOKENS_PRICE_PER_M_PKR;
+    } else {
+      amountPkr = PLANS[planId].pricePkr;
+    }
 
     if (planId === "custom_agency") {
       const rawAi = Number(body.customAiLimit);
@@ -199,11 +227,15 @@ export async function POST(request: NextRequest) {
     const result = await withTransaction(async (tx) => {
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${user.organizationId}))`);
 
-      // Prevent submitting multiple concurrent pending requests for the same organization
+      // One pending plan payment and one pending extra-token payment at a time
       const existingPending = await tx
         .select({ id: paymentRequests.id })
         .from(paymentRequests)
-        .where(and(eq(paymentRequests.organizationId, user.organizationId), eq(paymentRequests.status, "pending")))
+        .where(and(
+          eq(paymentRequests.organizationId, user.organizationId),
+          eq(paymentRequests.status, "pending"),
+          (isExtraTokens ? eq : ne)(paymentRequests.planId, EXTRA_TOKENS_ID),
+        ))
         .limit(1);
 
       if (existingPending[0]) {
@@ -236,13 +268,16 @@ export async function POST(request: NextRequest) {
           planId,
           customAiLimit,
           customPeopleLimit,
-          billingPeriod: "monthly",
-          durationDays: SUBSCRIPTION_DURATION_DAYS,
+          extraTokens,
+          billingPeriod: isExtraTokens ? "once" : "monthly",
+          durationDays: isExtraTokens ? 0 : SUBSCRIPTION_DURATION_DAYS,
           amountPkr,
           transactionId,
           slipUrl,
           status: "pending",
-          adminNote: notes
+          adminNote: extraTokens
+            ? `${notes ? `${notes} ` : ""}[${extraTokens / 1_000_000}M extra tokens] [QR Verified: ${OFFICIAL_PAYMENT_QR.raastId}]`
+            : notes
             ? `${notes}${customAiLimit ? ` [Custom: ${customAiLimit} AIs, ${customPeopleLimit} Humans]` : ""} [QR Verified: ${OFFICIAL_PAYMENT_QR.raastId}]`
             : `${customAiLimit ? `Custom: ${customAiLimit} AIs, ${customPeopleLimit} Humans · ` : ""}QR Verified: ${OFFICIAL_PAYMENT_QR.raastId}`,
           userIp: clientIp,
@@ -258,7 +293,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      message: "Payment submitted successfully. Verification and plan activation typically takes 2–3 business days.",
+      message: "Payment submitted successfully. Verification and activation typically takes 2–3 business days.",
       request: result.request,
     });
   } catch (error) {

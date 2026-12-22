@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isMasterAdminAuthenticated } from "@/lib/admin-auth";
 import { getCurrentUserId } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { readJson, sameOrigin } from "@/lib/request";
@@ -7,12 +8,17 @@ import {
   VISITOR_COOKIE_NAME,
   trackVisitorIntelligence,
 } from "@/lib/visitor-intelligence";
-import { getIpAddress } from "@/lib/visitors";
+import { extractTrafficSource, getIpAddress, shouldTrackPath } from "@/lib/visitors";
 
 export async function POST(request: NextRequest) {
   try {
     if (!sameOrigin(request)) {
       return NextResponse.json({ ok: false }, { status: 403 });
+    }
+
+    const isAdmin = await isMasterAdminAuthenticated().catch(() => false);
+    if (isAdmin) {
+      return NextResponse.json({ ok: true, notification: null });
     }
 
     const ip = getIpAddress(request);
@@ -25,6 +31,9 @@ export async function POST(request: NextRequest) {
     let path = "/";
     let method = "GET";
     let referrer: string | null = request.headers.get("referer")?.slice(0, 500) || null;
+    let queryString: string | null = null;
+    let isInitialLoad = false;
+
     try {
       const body = await readJson(request, 4_096);
       if (typeof body?.path === "string" && body.path.startsWith("/")) {
@@ -36,9 +45,21 @@ export async function POST(request: NextRequest) {
       if (typeof body?.referrer === "string" && body.referrer.trim()) {
         referrer = body.referrer.trim().slice(0, 500);
       }
+      if (typeof body?.queryString === "string" && body.queryString.trim()) {
+        queryString = body.queryString.trim().slice(0, 1000);
+      }
+      if (body?.isInitialLoad === true) {
+        isInitialLoad = true;
+      }
     } catch {
       // Body is optional
     }
+
+    if (!shouldTrackPath(path)) {
+      return NextResponse.json({ ok: true, notification: null });
+    }
+
+    const traffic = extractTrafficSource(queryString);
 
     let userId: string | null = null;
     try {
@@ -57,8 +78,13 @@ export async function POST(request: NextRequest) {
       path,
       method,
       referrer,
+      queryString: traffic.queryString,
+      utmSource: traffic.utmSource,
+      utmMedium: traffic.utmMedium,
+      utmCampaign: traffic.utmCampaign,
       userAgent,
       userId,
+      skipRequestInsert: isInitialLoad,
     });
 
     const response = NextResponse.json({

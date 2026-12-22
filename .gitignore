@@ -17,5 +17,12 @@ android/local.properties
 android/keystore.properties
 android/keystore/
 *.jks
+# Local AI/editor state and temporary screenshots/banners
+.claude/
+screenshots/
+SharedScreenshot.jpg
+D-HAG-banner-*.png
+D-HAG-youtube-banner-*.png
+bridge-app/dist/
 # Proprietary server-side AI role playbooks (stored in PostgreSQL only, never committed to Git)
 scripts/seed-role-playbooks.ts
